@@ -4396,6 +4396,7 @@ const app = {
     const m50  = Number(document.getElementById('jt_m50')?.value) || 0;
     const m25  = Number(document.getElementById('jt_m25')?.value) || 0;
     const m10  = Number(document.getElementById('jt_m10')?.value) || 0;
+    const m5   = Number(document.getElementById('jt_m5')?.value) || 0;
 
     // Subtotais
     const subN100 = n100 * 100;
@@ -4409,6 +4410,7 @@ const app = {
     const subM50  = m50 * 0.50;
     const subM25  = m25 * 0.25;
     const subM10  = m10 * 0.10;
+    const subM5   = m5 * 0.05;
 
     // Atualiza subtotais na tela
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = formatBRL(val); };
@@ -4422,10 +4424,11 @@ const app = {
     setTxt('sub_m50', subM50);
     setTxt('sub_m25', subM25);
     setTxt('sub_m10', subM10);
+    setTxt('sub_m5', subM5);
 
-    const totalCounted = subN100 + subN50 + subN20 + subN10 + subN5 + subN2 + subM100 + subM50 + subM25 + subM10;
+    const totalCounted = Math.round((subN100 + subN50 + subN20 + subN10 + subN5 + subN2 + subM100 + subM50 + subM25 + subM10 + subM5) * 100) / 100;
     const baseAmount = store.data.jotur?.baseAmount || 200.00;
-    const diff = totalCounted - baseAmount;
+    const diff = Math.round((totalCounted - baseAmount) * 100) / 100;
 
     const elTotal = document.getElementById('joturTotalCounted');
     if (elTotal) elTotal.textContent = formatBRL(totalCounted);
@@ -4461,12 +4464,12 @@ const app = {
       totalCounted,
       diff,
       status: Math.abs(diff) < 0.009 ? 'Exato' : (diff > 0 ? 'Sobra' : 'Falta'),
-      details: { n100, n50, n20, n10, n5, n2, m100, m50, m25, m10 }
+      details: { n100, n50, n20, n10, n5, n2, m100, m50, m25, m10, m5 }
     };
   },
 
   resetJoturInputs() {
-    const ids = ['jt_n100', 'jt_n50', 'jt_n20', 'jt_n10', 'jt_n5', 'jt_n2', 'jt_m100', 'jt_m50', 'jt_m25', 'jt_m10'];
+    const ids = ['jt_n100', 'jt_n50', 'jt_n20', 'jt_n10', 'jt_n5', 'jt_n2', 'jt_m100', 'jt_m50', 'jt_m25', 'jt_m10', 'jt_m5'];
     ids.forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '0';
@@ -8802,13 +8805,15 @@ const app = {
 
     // Inputs de Troco Jotur e Troco Mastes (Cálculo em tempo real)
     document.querySelectorAll('.coin-input').forEach(inp => {
-      inp.addEventListener('input', () => {
+      const recalc = () => {
         if (inp.id && inp.id.startsWith('ms_')) {
           this.calculateMastes();
         } else {
           this.calculateJotur();
         }
-      });
+      };
+      inp.addEventListener('input', recalc);
+      inp.addEventListener('change', recalc);
     });
 
     // Busca de Senhas
