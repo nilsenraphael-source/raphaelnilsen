@@ -1062,37 +1062,37 @@
                   <div class="coin-box">
                     <div class="coin-label">R$ 100,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n100" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n100" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n100" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 50,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n50" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n50" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n50" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 20,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n20" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n20" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n20" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 10,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n10" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n10" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n10" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 5,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n5" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n5" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n5" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 2,00</div>
                     <div class="coin-type">Nota</div>
-                    <input type="number" id="ms_n2" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_n2" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_n2" class="coin-subtotal">R$ 0,00</div>
                   </div>
                 </div>
@@ -1104,26 +1104,32 @@
                   <div class="coin-box">
                     <div class="coin-label">R$ 1,00</div>
                     <div class="coin-type">Moeda</div>
-                    <input type="number" id="ms_m100" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_m100" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_m100" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 0,50</div>
                     <div class="coin-type">Moeda</div>
-                    <input type="number" id="ms_m50" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_m50" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_m50" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 0,25</div>
                     <div class="coin-type">Moeda</div>
-                    <input type="number" id="ms_m25" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_m25" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_m25" class="coin-subtotal">R$ 0,00</div>
                   </div>
                   <div class="coin-box">
                     <div class="coin-label">R$ 0,10</div>
                     <div class="coin-type">Moeda</div>
-                    <input type="number" id="ms_m10" class="coin-input" min="0" value="0">
+                    <input type="number" id="ms_m10" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
                     <div id="sub_ms_m10" class="coin-subtotal">R$ 0,00</div>
+                  </div>
+                  <div class="coin-box">
+                    <div class="coin-label">R$ 0,05</div>
+                    <div class="coin-type">Moeda</div>
+                    <input type="number" id="ms_m5" class="coin-input" min="0" value="0" oninput="app.calculateMastes()" onchange="app.calculateMastes()">
+                    <div id="sub_ms_m5" class="coin-subtotal">R$ 0,00</div>
                   </div>
                 </div>
               </div>
@@ -3576,8 +3582,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261201_v32"></script>
-  <script src="js/supabase.js?v=20261201_v32"></script>
-  <script src="js/app.js?v=20261201_v32"></script>
+  <script src="js/data.js?v=20261201_v33"></script>
+  <script src="js/supabase.js?v=20261201_v33"></script>
+  <script src="js/app.js?v=20261201_v33"></script>
 </body>
 </html>

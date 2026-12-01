@@ -4592,6 +4592,7 @@ const app = {
     const m50  = Number(document.getElementById('ms_m50')?.value) || 0;
     const m25  = Number(document.getElementById('ms_m25')?.value) || 0;
     const m10  = Number(document.getElementById('ms_m10')?.value) || 0;
+    const m5   = Number(document.getElementById('ms_m5')?.value) || 0;
 
     // Subtotais
     const subN100 = n100 * 100;
@@ -4605,6 +4606,7 @@ const app = {
     const subM50  = m50 * 0.50;
     const subM25  = m25 * 0.25;
     const subM10  = m10 * 0.10;
+    const subM5   = m5 * 0.05;
 
     // Atualiza subtotais na tela
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = formatBRL(val); };
@@ -4618,10 +4620,11 @@ const app = {
     setTxt('sub_ms_m50', subM50);
     setTxt('sub_ms_m25', subM25);
     setTxt('sub_ms_m10', subM10);
+    setTxt('sub_ms_m5', subM5);
 
-    const totalCounted = subN100 + subN50 + subN20 + subN10 + subN5 + subN2 + subM100 + subM50 + subM25 + subM10;
+    const totalCounted = Math.round((subN100 + subN50 + subN20 + subN10 + subN5 + subN2 + subM100 + subM50 + subM25 + subM10 + subM5) * 100) / 100;
     const baseAmount = store.data.trocoMastes?.baseAmount || 400.00;
-    const diff = totalCounted - baseAmount;
+    const diff = Math.round((totalCounted - baseAmount) * 100) / 100;
 
     const elTotal = document.getElementById('mastesTotalCounted');
     if (elTotal) elTotal.textContent = formatBRL(totalCounted);
@@ -4657,12 +4660,12 @@ const app = {
       totalCounted,
       diff,
       status: Math.abs(diff) < 0.009 ? 'Exato' : (diff > 0 ? 'Sobra' : 'Falta'),
-      details: { n100, n50, n20, n10, n5, n2, m100, m50, m25, m10 }
+      details: { n100, n50, n20, n10, n5, n2, m100, m50, m25, m10, m5 }
     };
   },
 
   resetMastesInputs() {
-    const ids = ['ms_n100', 'ms_n50', 'ms_n20', 'ms_n10', 'ms_n5', 'ms_n2', 'ms_m100', 'ms_m50', 'ms_m25', 'ms_m10'];
+    const ids = ['ms_n100', 'ms_n50', 'ms_n20', 'ms_n10', 'ms_n5', 'ms_n2', 'ms_m100', 'ms_m50', 'ms_m25', 'ms_m10', 'ms_m5'];
     ids.forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '0';
