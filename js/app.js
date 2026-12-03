@@ -111,6 +111,9 @@ const app = {
   senhasViewMode: (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'cards' : 'table',
   senhasRevelarTodas: false,
   senhasRevealedIds: new Set(),
+  tarefasFilterStatus: 'pendentes',
+  tarefasFilterCategory: 'todas',
+  tarefasSearch: '',
 
   init() {
     this.preconfigureAllDateFields();
@@ -509,7 +512,8 @@ const app = {
       meses: `Gestão Mensal (${store.activeYear})`,
       cartoes: 'Cartão de Crédito e Compras Parceladas',
       senhas: 'Cofre de Senhas Protegido',
-      sonhos: 'Sonhos & Planejamento de Compras',
+      tarefas: 'Tarefas & Pendências',
+      sonhos: 'Sonhos & Metas',
       bombeiro: 'Bombeiro Comunitário (Ressarcimentos)',
       jotur: 'Controle de Troco Jotur',
       mastes: `CONTROLE DE TROCO MASTES (${formatBRL(store?.data?.trocoMastes?.baseAmount || 400)})`,
@@ -683,6 +687,18 @@ const app = {
       if (expDl && Array.isArray(groups.expenseCategories)) {
         expDl.innerHTML = groups.expenseCategories.map(s => `<option value="${escapeHtml(s)}">`).join('');
       }
+      const taskCatDl = document.getElementById('categorias_tarefa_sugestoes');
+      if (taskCatDl && Array.isArray(groups.taskCategories)) {
+        taskCatDl.innerHTML = groups.taskCategories.map(s => `<option value="${escapeHtml(s)}">`).join('');
+      }
+      const taskCatSelect = document.getElementById('task_category');
+      if (taskCatSelect && Array.isArray(groups.taskCategories)) {
+        const prevVal = taskCatSelect.value;
+        taskCatSelect.innerHTML = groups.taskCategories.map(cat => {
+          const meta = this.getTaskCategoryMeta ? this.getTaskCategoryMeta(cat) : { icon: '🏷️' };
+          return `<option value="${escapeHtml(cat)}" ${cat === prevVal ? 'selected' : ''}>${meta.icon} ${escapeHtml(cat)}</option>`;
+        }).join('');
+      }
 
       // 4. Selects de Cartão de Crédito (#card_type, #edit_card_type)
       ['card_type', 'edit_card_type'].forEach(id => {
@@ -755,6 +771,7 @@ const app = {
   render() {
     this.renderYearSelector();
     this.populateSystemSelects();
+    this.updateSidebarTarefasBadge();
     switch (this.currentTab) {
       case 'resumo':
         this.renderResumo();
@@ -770,6 +787,9 @@ const app = {
         break;
       case 'senhas':
         this.renderSenhas();
+        break;
+      case 'tarefas':
+        this.renderTarefas();
         break;
       case 'sonhos':
         this.renderSonhos();
@@ -9425,6 +9445,41 @@ const app = {
       });
     }
 
+    // Formulário Nova / Editar Tarefa
+    const formTarefa = document.getElementById('formTarefa');
+    if (formTarefa) {
+      formTarefa.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('task_id')?.value;
+        const dados = {
+          title: (document.getElementById('task_title')?.value || '').trim(),
+          category: (document.getElementById('task_category')?.value || 'Geral').trim() || 'Geral',
+          dueDate: (document.getElementById('task_due_date')?.value || '').trim(),
+          priority: document.getElementById('task_priority')?.value || 'Normal',
+          notes: (document.getElementById('task_notes')?.value || '').trim()
+        };
+
+        if (!dados.title) {
+          this.showToast('Informe o título da tarefa.', 'warning');
+          return;
+        }
+
+        if (id) {
+          store.updateTask(id, dados);
+          this.showToast('✅ Tarefa atualizada com sucesso!', 'success');
+        } else {
+          store.addTask(dados);
+          this.showToast('✅ Nova tarefa adicionada!', 'success');
+        }
+
+        this.closeModal('modalTarefa');
+        formTarefa.reset();
+        this.populateSystemSelects();
+        this.updateSidebarTarefasBadge();
+        this.renderTarefas();
+      });
+    }
+
     // Formulário Configuração Supabase
     const formSupabase = document.getElementById('formConfigSupabase');
     if (formSupabase) {
@@ -9545,6 +9600,13 @@ const app = {
         title: 'Categorias / Contas de Despesas',
         subtitle: 'Sugestões rápidas para Despesas Fixas e Variáveis',
         color: '#f87171'
+      },
+      {
+        key: 'taskCategories',
+        icon: '✅',
+        title: 'Categorias de Tarefas',
+        subtitle: 'Grupos personalizados para separar e organizar a página Tarefas',
+        color: '#60a5fa'
       },
       {
         key: 'investmentTypes',
@@ -10245,6 +10307,528 @@ const app = {
     if (sidebarUserEl && userName) sidebarUserEl.textContent = userName;
     this.renderConfiguracoes();
     this.showToast('✅ Perfil e credenciais atualizados no banco de dados!', 'success');
+  },
+
+  // =========================================================================
+  // 11. MÓDULO TAREFAS & PENDÊNCIAS (CATEGORIAS, PRAZOS E ENCERRAMENTO)
+  // =========================================================================
+  getTaskCategoryMeta(category) {
+    const c = String(category || 'Computador').toLowerCase();
+    if (c.includes('computador') || c.includes('pc')) {
+      return { icon: '💻', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)' };
+    }
+    if (c.includes('intelig') || c === 'ia' || /\bia\b/.test(c)) {
+      return { icon: '🤖', color: '#c084fc', bg: 'rgba(168, 85, 247, 0.18)', border: 'rgba(168, 85, 247, 0.48)' };
+    }
+    if (c.includes('apartamento') || c.includes('ap')) {
+      return { icon: '🏢', color: '#34d399', bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.45)' };
+    }
+    if (c.includes('tânia') || c.includes('tania') || c.includes('casa')) {
+      return { icon: '🏡', color: '#fbbf24', bg: 'rgba(245, 158, 11, 0.18)', border: 'rgba(245, 158, 11, 0.48)' };
+    }
+    if (c.includes('veíc') || c.includes('veic') || c.includes('carro') || c.includes('moto')) {
+      return { icon: '🚗', color: '#fb7185', bg: 'rgba(244, 63, 94, 0.16)', border: 'rgba(244, 63, 94, 0.45)' };
+    }
+    if (c.includes('seven')) {
+      return { icon: '7️⃣', color: '#818cf8', bg: 'rgba(99, 102, 241, 0.2)', border: 'rgba(99, 102, 241, 0.5)' };
+    }
+    return { icon: '🏷️', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.16)', border: 'rgba(148, 163, 184, 0.35)' };
+  },
+
+  getTaskDeadlineInfo(task) {
+    const isDone = task.status === 'Concluída';
+    if (isDone) {
+      const doneDate = task.completedAt ? formatDateBR(task.completedAt.split('T')[0]) : '';
+      return {
+        isOverdue: false,
+        isDueToday: false,
+        daysDiff: 0,
+        cardClass: 'completed',
+        badgeClass: 'completed',
+        badgeText: doneDate ? `✅ Encerrada em ${doneDate}` : '✅ Encerrada'
+      };
+    }
+
+    if (!task.dueDate) {
+      return {
+        isOverdue: false,
+        isDueToday: false,
+        daysDiff: 9999,
+        cardClass: '',
+        badgeClass: 'on-time',
+        badgeText: '📅 Sem data prevista'
+      };
+    }
+
+    const todayStr = this.getTodayISO();
+    const todayDate = new Date(todayStr + 'T00:00:00');
+    const dueDate = new Date(task.dueDate + 'T00:00:00');
+    const daysDiff = Math.round((dueDate - todayDate) / (1000 * 60 * 60 * 24));
+
+    if (daysDiff < 0) {
+      const lateDays = Math.abs(daysDiff);
+      return {
+        isOverdue: true,
+        isDueToday: false,
+        daysDiff,
+        cardClass: 'overdue',
+        badgeClass: 'overdue',
+        badgeText: `⚠️ ATRASADA há ${lateDays} ${lateDays === 1 ? 'dia' : 'dias'} (${formatDateBR(task.dueDate)})`
+      };
+    }
+
+    if (daysDiff === 0) {
+      return {
+        isOverdue: false,
+        isDueToday: true,
+        daysDiff: 0,
+        cardClass: 'due-today',
+        badgeClass: 'due-today',
+        badgeText: `⏰ Vence HOJE (${formatDateBR(task.dueDate)})`
+      };
+    }
+
+    return {
+      isOverdue: false,
+      isDueToday: false,
+      daysDiff,
+      cardClass: '',
+      badgeClass: 'on-time',
+      badgeText: `📅 Prevista: ${formatDateBR(task.dueDate)} (em ${daysDiff} ${daysDiff === 1 ? 'dia' : 'dias'})`
+    };
+  },
+
+  updateSidebarTarefasBadge() {
+    const badge = document.getElementById('sidebarTarefasBadge');
+    if (!badge) return;
+    const tasks = store.getTasks();
+    const overdueCount = tasks.filter(t => t.status !== 'Concluída' && this.getTaskDeadlineInfo(t).isOverdue).length;
+    if (overdueCount > 0) {
+      badge.textContent = String(overdueCount);
+      badge.title = `${overdueCount} tarefa(s) em atraso`;
+      badge.style.display = 'inline-flex';
+    } else {
+      badge.style.display = 'none';
+    }
+  },
+
+  setTarefasStatusFilter(status) {
+    this.tarefasFilterStatus = status;
+    this.renderTarefas();
+  },
+
+  setTarefasCategoryFilter(cat) {
+    this.tarefasFilterCategory = cat;
+    this.renderTarefas();
+  },
+
+  setTarefasSearch(val) {
+    this.tarefasSearch = val;
+    this.renderTarefas();
+  },
+
+  openModalNovaTarefa(defaultCat = '') {
+    const form = document.getElementById('formTarefa');
+    if (form) form.reset();
+    const idEl = document.getElementById('task_id');
+    if (idEl) idEl.value = '';
+    const titleEl = document.getElementById('modalTarefaTitulo');
+    if (titleEl) titleEl.textContent = '✅ Nova Tarefa';
+    const dueEl = document.getElementById('task_due_date');
+    if (dueEl) dueEl.value = this.getTodayISO();
+    this.populateSystemSelects();
+    const catEl = document.getElementById('task_category');
+    if (catEl) {
+      const cats = store.getSystemGroups()?.taskCategories || ['Computador'];
+      const targetCat = (defaultCat && defaultCat !== 'todas') ? defaultCat : (cats[0] || 'Computador');
+      catEl.value = targetCat;
+    }
+    this.openModal('modalTarefa');
+  },
+
+  openModalEditarTarefa(id) {
+    const task = store.getTasks().find(t => t.id === id);
+    if (!task) return;
+    this.populateSystemSelects();
+    document.getElementById('task_id').value = task.id;
+    document.getElementById('task_title').value = task.title || '';
+    const catEl = document.getElementById('task_category');
+    if (catEl) {
+      const catVal = task.category || 'Computador';
+      if (!Array.from(catEl.options).some(o => o.value === catVal)) {
+        const opt = document.createElement('option');
+        opt.value = catVal;
+        opt.textContent = `${this.getTaskCategoryMeta(catVal).icon} ${catVal}`;
+        catEl.appendChild(opt);
+      }
+      catEl.value = catVal;
+    }
+    document.getElementById('task_due_date').value = task.dueDate || this.getTodayISO();
+    document.getElementById('task_priority').value = task.priority || 'Normal';
+    document.getElementById('task_notes').value = task.notes || '';
+    const titleEl = document.getElementById('modalTarefaTitulo');
+    if (titleEl) titleEl.textContent = '✏️ Editar Tarefa';
+    this.openModal('modalTarefa');
+  },
+
+  concluirTarefa(id) {
+    store.completeTask(id);
+    this.updateSidebarTarefasBadge();
+    this.renderTarefas();
+    this.showToast('✅ Tarefa concluída e encerrada!', 'success');
+  },
+
+  reabrirTarefa(id) {
+    store.reopenTask(id);
+    this.updateSidebarTarefasBadge();
+    this.renderTarefas();
+    this.showToast('↩ Tarefa reaberta para Pendentes.', 'info');
+  },
+
+  excluirTarefa(id) {
+    if (confirm('Deseja excluir esta tarefa permanentemente?')) {
+      store.deleteTask(id);
+      this.updateSidebarTarefasBadge();
+      this.renderTarefas();
+      this.showToast('Tarefa excluída.', 'info');
+    }
+  },
+
+  openModalCategoriasTarefa() {
+    this.renderTaskCategoriesModal();
+    this.openModal('modalCategoriasTarefa');
+  },
+
+  renderTaskCategoriesModal() {
+    const listEl = document.getElementById('taskCategoriesModalList');
+    if (!listEl) return;
+    const cats = store.getSystemGroups()?.taskCategories || ['Computador'];
+    listEl.innerHTML = cats.map((cat, idx) => {
+      const meta = this.getTaskCategoryMeta(cat);
+      return `
+      <div class="cfg-tag-item" style="border-color:${meta.border}; background:${meta.bg};">
+        <span class="cfg-tag-text" style="color:${meta.color};">${meta.icon} ${escapeHtml(cat)}</span>
+        <div class="cfg-tag-actions">
+          <button type="button" class="cfg-tag-btn" title="Renomear categoria" onclick="app.renameTaskCategoryFromModal(${idx})">✏️</button>
+          ${cats.length > 1 ? `<button type="button" class="cfg-tag-btn danger" title="Remover categoria" onclick="app.deleteTaskCategoryFromModal(${idx})">✕</button>` : ''}
+        </div>
+      </div>
+    `;
+    }).join('');
+  },
+
+  addTaskCategoryFromModal() {
+    const inp = document.getElementById('new_task_category_input');
+    const name = (inp?.value || '').trim();
+    if (!name) return;
+    const groups = store.getSystemGroups();
+    if (!Array.isArray(groups.taskCategories)) groups.taskCategories = ['Geral'];
+    if (groups.taskCategories.some(c => c.toLowerCase() === name.toLowerCase())) {
+      this.showToast('Esta categoria já existe.', 'warning');
+      return;
+    }
+    groups.taskCategories.push(name);
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (inp) inp.value = '';
+    this.populateSystemSelects();
+    this.renderTaskCategoriesModal();
+    this.renderTarefas();
+    this.showToast(`🏷️ Categoria "${name}" criada!`, 'success');
+  },
+
+  renameTaskCategoryFromModal(idx) {
+    const groups = store.getSystemGroups();
+    const cats = groups.taskCategories || [];
+    const oldName = cats[idx];
+    if (!oldName) return;
+    const newName = prompt('Novo nome da categoria:', oldName);
+    if (!newName || !newName.trim() || newName.trim() === oldName) return;
+    const clean = newName.trim();
+    cats[idx] = clean;
+    // Atualiza também as tarefas existentes com a categoria renomeada
+    store.getTasks().forEach(t => {
+      if (t.category === oldName) t.category = clean;
+    });
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (this.tarefasFilterCategory === oldName) this.tarefasFilterCategory = clean;
+    this.populateSystemSelects();
+    this.renderTaskCategoriesModal();
+    this.renderTarefas();
+    this.showToast(`Categoria renomeada para "${clean}".`, 'success');
+  },
+
+  deleteTaskCategoryFromModal(idx) {
+    const groups = store.getSystemGroups();
+    const cats = groups.taskCategories || [];
+    const name = cats[idx];
+    if (!name) return;
+    if (!confirm(`Remover a categoria "${name}"? As tarefas existentes nela continuarão salvas.`)) return;
+    cats.splice(idx, 1);
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (this.tarefasFilterCategory === name) this.tarefasFilterCategory = 'todas';
+    this.populateSystemSelects();
+    this.renderTaskCategoriesModal();
+    this.renderTarefas();
+    this.showToast(`Categoria "${name}" removida.`, 'info');
+  },
+
+  renderTarefas() {
+    const container = document.getElementById('tarefasContainer');
+    if (!container) return;
+
+    const allTasks = store.getTasks();
+    const groups = store.getSystemGroups();
+    const definedCats = Array.isArray(groups.taskCategories) && groups.taskCategories.length > 0
+      ? groups.taskCategories
+      : ['Geral'];
+
+    // Junta categorias definidas + eventuais categorias já usadas em tarefas
+    const allCategories = [...definedCats];
+    allTasks.forEach(t => {
+      const c = t.category || 'Geral';
+      if (!allCategories.includes(c)) allCategories.push(c);
+    });
+
+    const pendingTasks = allTasks.filter(t => t.status !== 'Concluída');
+    const overdueTasks = pendingTasks.filter(t => this.getTaskDeadlineInfo(t).isOverdue);
+    const dueTodayTasks = pendingTasks.filter(t => this.getTaskDeadlineInfo(t).isDueToday);
+    const completedTasks = allTasks.filter(t => t.status === 'Concluída');
+
+    // Filtro por status
+    let filtered = allTasks;
+    if (this.tarefasFilterStatus === 'pendentes') {
+      filtered = pendingTasks;
+    } else if (this.tarefasFilterStatus === 'atrasadas') {
+      filtered = overdueTasks;
+    } else if (this.tarefasFilterStatus === 'concluidas') {
+      filtered = completedTasks;
+    }
+
+    // Filtro por categoria
+    if (this.tarefasFilterCategory && this.tarefasFilterCategory !== 'todas') {
+      filtered = filtered.filter(t => (t.category || 'Geral') === this.tarefasFilterCategory);
+    }
+
+    // Filtro por busca
+    const q = (this.tarefasSearch || '').toLowerCase().trim();
+    if (q) {
+      filtered = filtered.filter(t =>
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.category || '').toLowerCase().includes(q) ||
+        (t.notes || '').toLowerCase().includes(q)
+      );
+    }
+
+    // Ordenação: Atrasadas primeiro, depois por data prevista mais próxima; concluídas por data de encerramento
+    filtered = [...filtered].sort((a, b) => {
+      const aDone = a.status === 'Concluída';
+      const bDone = b.status === 'Concluída';
+      if (aDone !== bDone) return aDone ? 1 : -1;
+      if (aDone && bDone) {
+        return String(b.completedAt || '').localeCompare(String(a.completedAt || ''));
+      }
+      const aInfo = this.getTaskDeadlineInfo(a);
+      const bInfo = this.getTaskDeadlineInfo(b);
+      if (aInfo.isOverdue !== bInfo.isOverdue) return aInfo.isOverdue ? -1 : 1;
+      return (aInfo.daysDiff || 9999) - (bInfo.daysDiff || 9999);
+    });
+
+    // Agrupa por categoria
+    const groupedMap = new Map();
+    filtered.forEach(t => {
+      const cat = t.category || 'Geral';
+      if (!groupedMap.has(cat)) groupedMap.set(cat, []);
+      groupedMap.get(cat).push(t);
+    });
+
+    // Contagem por categoria respeitando apenas o filtro de status atual
+    const statusPool = this.tarefasFilterStatus === 'pendentes' ? pendingTasks
+      : this.tarefasFilterStatus === 'atrasadas' ? overdueTasks
+      : this.tarefasFilterStatus === 'concluidas' ? completedTasks
+      : allTasks;
+
+    let html = `
+      <div class="card" style="margin-bottom: 1.25rem;">
+        <div class="card-header" style="flex-wrap:wrap; gap:0.85rem;">
+          <div class="card-title-group">
+            <div class="card-icon" style="background:rgba(59, 130, 246, 0.16); color:#60a5fa;">✅</div>
+            <div>
+              <h3 class="card-title">Central de Tarefas</h3>
+              <span class="card-subtitle">Organize por categorias, acompanhe datas previstas e encerre ao concluir. Tarefas vencidas ficam em destaque automático.</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+            <button type="button" class="btn-header" onclick="app.openModalCategoriasTarefa()">
+              🏷️ Categorias
+            </button>
+            <button type="button" class="btn-primary" style="width:auto; padding:0 1.2rem; height:40px;" onclick="app.openModalNovaTarefa('${escapeHtml(this.tarefasFilterCategory)}')">
+              + Nova Tarefa
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="tasks-kpi-grid">
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">📋 Em Aberto</span>
+            <span class="tasks-kpi-val" style="color:#60a5fa;">${pendingTasks.length}</span>
+          </div>
+          <div class="tasks-kpi-card ${overdueTasks.length > 0 ? 'overdue-alert' : ''}">
+            <span class="tasks-kpi-label" style="${overdueTasks.length > 0 ? 'color:#fca5a5;' : ''}">⚠️ Em Atraso</span>
+            <span class="tasks-kpi-val" style="color:${overdueTasks.length > 0 ? '#f87171' : '#94a3b8'};">${overdueTasks.length}</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">⏰ Vencem Hoje</span>
+            <span class="tasks-kpi-val" style="color:#fbbf24;">${dueTodayTasks.length}</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">✅ Encerradas</span>
+            <span class="tasks-kpi-val" style="color:#34d399;">${completedTasks.length}</span>
+          </div>
+        </div>
+
+        ${overdueTasks.length > 0 && this.tarefasFilterStatus !== 'concluidas' ? `
+          <div style="background:rgba(239, 68, 68, 0.14); border:1px solid rgba(239, 68, 68, 0.45); border-radius:10px; padding:0.75rem 1rem; margin-bottom:1.1rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.6rem;">
+            <div style="color:#fecaca; font-size:0.86rem; font-weight:700;">
+              ⚠️ Atenção: você possui <span style="color:#ffffff; text-decoration:underline;">${overdueTasks.length} ${overdueTasks.length === 1 ? 'tarefa em atraso' : 'tarefas em atraso'}</span> que passaram da data prevista!
+            </div>
+            <button type="button" class="btn-header" style="border-color:rgba(239,68,68,0.6); color:#fca5a5; padding:0.3rem 0.75rem; font-size:0.78rem;" onclick="app.setTarefasStatusFilter('atrasadas')">
+              Ver somente atrasadas
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Barra de Filtros de Status e Busca -->
+        <div class="tasks-toolbar">
+          <div class="tasks-status-tabs">
+            <button type="button" class="tasks-status-btn ${this.tarefasFilterStatus === 'pendentes' ? 'active' : ''}" onclick="app.setTarefasStatusFilter('pendentes')">
+              📋 Em Aberto <span>(${pendingTasks.length})</span>
+            </button>
+            <button type="button" class="tasks-status-btn overdue-tab ${this.tarefasFilterStatus === 'atrasadas' ? 'active' : ''}" onclick="app.setTarefasStatusFilter('atrasadas')">
+              ⚠️ Atrasadas <span>(${overdueTasks.length})</span>
+            </button>
+            <button type="button" class="tasks-status-btn ${this.tarefasFilterStatus === 'concluidas' ? 'active' : ''}" onclick="app.setTarefasStatusFilter('concluidas')">
+              ✅ Encerradas <span>(${completedTasks.length})</span>
+            </button>
+            <button type="button" class="tasks-status-btn ${this.tarefasFilterStatus === 'todas' ? 'active' : ''}" onclick="app.setTarefasStatusFilter('todas')">
+              📑 Todas <span>(${allTasks.length})</span>
+            </button>
+          </div>
+
+          <div style="min-width:220px; flex:0 1 280px;">
+            <input type="text" class="form-input" style="height:38px; font-size:0.84rem;" placeholder="🔍 Buscar tarefa ou observação..." value="${escapeHtml(this.tarefasSearch || '')}" oninput="app.setTarefasSearch(this.value)">
+          </div>
+        </div>
+
+        <!-- Filtro por Categorias -->
+        <div class="tasks-category-pills">
+          <button type="button" class="task-cat-pill ${this.tarefasFilterCategory === 'todas' ? 'active' : ''}" onclick="app.setTarefasCategoryFilter('todas')">
+            📋 Geral / Todas (${statusPool.length})
+          </button>
+          ${allCategories.map(cat => {
+            const cnt = statusPool.filter(t => (t.category || 'Computador') === cat).length;
+            const isAct = this.tarefasFilterCategory === cat ? 'active' : '';
+            const cMeta = this.getTaskCategoryMeta(cat);
+            return `
+              <button type="button" class="task-cat-pill ${isAct}" style="${isAct ? `background:${cMeta.bg}; border-color:${cMeta.border}; color:${cMeta.color};` : ''}" onclick="app.setTarefasCategoryFilter('${escapeHtml(cat)}')">
+                ${cMeta.icon} ${escapeHtml(cat)} <span style="opacity:0.75;">(${cnt})</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+    `;
+
+    if (filtered.length === 0) {
+      const emptyMsg = this.tarefasFilterStatus === 'atrasadas'
+        ? 'Nenhuma tarefa em atraso! Tudo em dia.'
+        : this.tarefasFilterStatus === 'concluidas'
+        ? 'Nenhuma tarefa encerrada ainda.'
+        : 'Nenhuma tarefa pendente nesta visualização.';
+      html += `
+        <div style="text-align:center; padding:3rem 1rem; border:1px dashed var(--border-strong); border-radius:var(--radius-lg); color:var(--text-muted);">
+          <div style="font-size:2.2rem; margin-bottom:0.5rem;">${this.tarefasFilterStatus === 'atrasadas' ? '🎉' : '✅'}</div>
+          <h4 style="color:var(--text-white); margin-bottom:0.35rem;">${emptyMsg}</h4>
+          <p style="font-size:0.85rem; margin-bottom:1.1rem;">Clique no botão abaixo para cadastrar uma nova tarefa com categoria e data prevista.</p>
+          <button type="button" class="btn-primary" style="width:auto; padding:0.55rem 1.25rem;" onclick="app.openModalNovaTarefa('${escapeHtml(this.tarefasFilterCategory)}')">
+            + Nova Tarefa
+          </button>
+        </div>
+      `;
+    } else {
+      groupedMap.forEach((tasksInCat, catName) => {
+        const overdueInCat = tasksInCat.filter(t => t.status !== 'Concluída' && this.getTaskDeadlineInfo(t).isOverdue).length;
+        const catMeta = this.getTaskCategoryMeta(catName);
+        html += `
+          <div class="task-category-group">
+            <div class="task-category-header" style="border-left-color:${overdueInCat > 0 ? '#ef4444' : catMeta.color};">
+              <div class="task-category-title">
+                <span style="color:${catMeta.color};">${catMeta.icon} ${escapeHtml(catName)}</span>
+                <span class="cfg-count-pill">${tasksInCat.length}</span>
+                ${overdueInCat > 0 ? `<span class="task-badge overdue" style="font-size:0.7rem;">${overdueInCat} em atraso</span>` : ''}
+              </div>
+              <button type="button" class="btn-header" style="padding:0.22rem 0.65rem; font-size:0.74rem;" onclick="app.openModalNovaTarefa('${escapeHtml(catName)}')">
+                + Nesta categoria
+              </button>
+            </div>
+            <div class="task-list">
+              ${tasksInCat.map(t => {
+                const info = this.getTaskDeadlineInfo(t);
+                const tMeta = this.getTaskCategoryMeta(t.category || 'Computador');
+                const isDone = t.status === 'Concluída';
+                const prioHtml = t.priority === 'Alta' && !isDone
+                  ? `<span class="task-badge prio-alta">🔴 Prioridade Alta</span>`
+                  : '';
+                return `
+                  <div class="task-card ${info.cardClass}">
+                    <div class="task-card-left">
+                      <button type="button" class="task-check-btn ${isDone ? 'done' : ''}" title="${isDone ? 'Tarefa encerrada (clique para reabrir)' : 'Concluir e encerrar tarefa'}" onclick="${isDone ? `app.reabrirTarefa('${t.id}')` : `app.concluirTarefa('${t.id}')`}">
+                        ✓
+                      </button>
+                      <div style="flex:1; min-width:0;">
+                        <div class="task-title" style="display:flex; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                          <span>${escapeHtml(t.title)}</span>
+                          <span class="task-badge" style="background:${tMeta.bg}; color:${tMeta.color}; border:1px solid ${tMeta.border};">
+                            ${tMeta.icon} ${escapeHtml(t.category || 'Computador')}
+                          </span>
+                        </div>
+                        <div class="task-meta">
+                          <span class="task-badge ${info.badgeClass}">${info.badgeText}</span>
+                          ${prioHtml}
+                        </div>
+                        ${t.notes ? `<div class="task-notes">${escapeHtml(t.notes)}</div>` : ''}
+                      </div>
+                    </div>
+                    <div class="task-card-actions">
+                      ${!isDone ? `
+                        <button type="button" class="btn-task-conclude" onclick="app.concluirTarefa('${t.id}')">
+                          ✓ Concluir
+                        </button>
+                      ` : `
+                        <button type="button" class="btn-header" style="padding:0.32rem 0.65rem; font-size:0.74rem;" onclick="app.reabrirTarefa('${t.id}')">
+                          ↩ Reabrir
+                        </button>
+                      `}
+                      <button type="button" class="btn-table-icon" title="Editar Tarefa" onclick="app.openModalEditarTarefa('${t.id}')">
+                        ✏️
+                      </button>
+                      <button type="button" class="btn-table-icon delete" title="Excluir Tarefa" onclick="app.excluirTarefa('${t.id}')">
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    html += `</div>`;
+    container.innerHTML = html;
   }
 };
 

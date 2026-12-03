@@ -430,8 +430,19 @@ const INITIAL_DATABASE = {
     ]
   },
 
+  // 9.1 Tarefas & Pendências (por categoria, prazo e encerramento)
+  tasks: [],
+
   // 10. Grupos e Opções Personalizáveis do Sistema
   systemGroups: {
+    taskCategories: [
+      'Computador',
+      'Inteligência Artificial',
+      'Apartamento',
+      'Casa Tânia',
+      'Veículos',
+      'Seven'
+    ],
     accountTypes: [
       'Conta Corrente',
       'Conta Digital',
@@ -555,7 +566,15 @@ function normalizeSystemGroupsData(merged) {
   if (!savedGroups) {
     merged.systemGroups = defaultGroups;
   } else {
+    const isOldDefaultTaskCats = Array.isArray(savedGroups.taskCategories) &&
+      savedGroups.taskCategories.length === 5 &&
+      savedGroups.taskCategories[0] === 'Geral' &&
+      savedGroups.taskCategories[1] === 'Pessoal' &&
+      savedGroups.taskCategories[4] === 'Casa';
     merged.systemGroups = {
+      taskCategories: (Array.isArray(savedGroups.taskCategories) && savedGroups.taskCategories.length > 0 && !isOldDefaultTaskCats)
+        ? savedGroups.taskCategories
+        : defaultGroups.taskCategories,
       accountTypes: Array.isArray(savedGroups.accountTypes) && savedGroups.accountTypes.length > 0 ? savedGroups.accountTypes : defaultGroups.accountTypes,
       revenueSources: Array.isArray(savedGroups.revenueSources) && savedGroups.revenueSources.length > 0 ? savedGroups.revenueSources : defaultGroups.revenueSources,
       expenseCategories: Array.isArray(savedGroups.expenseCategories) && savedGroups.expenseCategories.length > 0 ? savedGroups.expenseCategories : defaultGroups.expenseCategories,
@@ -571,6 +590,11 @@ function normalizeSystemGroupsData(merged) {
   }
   if (merged.settings) {
     merged.settings.systemGroups = merged.systemGroups;
+  }
+
+  // Garante array de tarefas
+  if (!Array.isArray(merged.tasks)) {
+    merged.tasks = [];
   }
 
   // Garante que todas as despesas fixas em todos os meses/anos tenham IDs únicos como string e status válido
@@ -3151,6 +3175,77 @@ class DataStore {
     }
     this.save();
     return this.data.settings;
+  }
+
+  // --- TAREFAS & PENDÊNCIAS ---
+  getTasks() {
+    if (!Array.isArray(this.data.tasks)) this.data.tasks = [];
+    return this.data.tasks;
+  }
+
+  addTask(task) {
+    if (!Array.isArray(this.data.tasks)) this.data.tasks = [];
+    const category = String(task.category || 'Geral').trim() || 'Geral';
+    // Garante que uma nova categoria digitada também entre na lista de categorias
+    const groups = this.getSystemGroups();
+    if (!Array.isArray(groups.taskCategories)) groups.taskCategories = ['Geral'];
+    if (!groups.taskCategories.some(c => c.toLowerCase() === category.toLowerCase())) {
+      groups.taskCategories.push(category);
+      if (this.data.settings) this.data.settings.systemGroups = groups;
+    }
+
+    const newTask = {
+      id: 'tsk_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      title: String(task.title || '').trim(),
+      category,
+      dueDate: String(task.dueDate || '').trim(),
+      priority: task.priority || 'Normal',
+      notes: String(task.notes || '').trim(),
+      status: 'Pendente',
+      createdAt: new Date().toISOString(),
+      completedAt: null
+    };
+    this.data.tasks.unshift(newTask);
+    this.save();
+    return newTask;
+  }
+
+  updateTask(id, updates) {
+    const list = this.getTasks();
+    const idx = list.findIndex(t => t.id === id);
+    if (idx === -1) return null;
+    if (updates.category) {
+      const cat = String(updates.category).trim();
+      const groups = this.getSystemGroups();
+      if (!Array.isArray(groups.taskCategories)) groups.taskCategories = ['Geral'];
+      if (cat && !groups.taskCategories.some(c => c.toLowerCase() === cat.toLowerCase())) {
+        groups.taskCategories.push(cat);
+        if (this.data.settings) this.data.settings.systemGroups = groups;
+      }
+    }
+    list[idx] = { ...list[idx], ...updates };
+    this.save();
+    return list[idx];
+  }
+
+  completeTask(id) {
+    return this.updateTask(id, {
+      status: 'Concluída',
+      completedAt: new Date().toISOString()
+    });
+  }
+
+  reopenTask(id) {
+    return this.updateTask(id, {
+      status: 'Pendente',
+      completedAt: null
+    });
+  }
+
+  deleteTask(id) {
+    if (!Array.isArray(this.data.tasks)) return;
+    this.data.tasks = this.data.tasks.filter(t => t.id !== id);
+    this.save();
   }
 
   // --- BACKUP & RESTAURAÇÃO ---
