@@ -433,6 +433,12 @@ const INITIAL_DATABASE = {
   // 9.1 Tarefas & Pendências (por categoria, prazo e encerramento)
   tasks: [],
 
+  // 9.2 Gestão de Contratos (por tópico, prazo/vitalício, contatos e anexos)
+  contracts: [],
+
+  // 9.3 Arquivo de Certificados de Cursos
+  certificates: [],
+
   // 10. Grupos e Opções Personalizáveis do Sistema
   systemGroups: {
     taskCategories: [
@@ -442,6 +448,15 @@ const INITIAL_DATABASE = {
       'Casa Tânia',
       'Veículos',
       'Seven'
+    ],
+    contractTopics: [
+      'Imóvel / Aluguel',
+      'Veículos / Seguros',
+      'Serviços / Internet',
+      'Seven / Comercial',
+      'Financeiro / Bancos',
+      'Saúde / Planos',
+      'Outros'
     ],
     accountTypes: [
       'Conta Corrente',
@@ -575,6 +590,9 @@ function normalizeSystemGroupsData(merged) {
       taskCategories: (Array.isArray(savedGroups.taskCategories) && savedGroups.taskCategories.length > 0 && !isOldDefaultTaskCats)
         ? savedGroups.taskCategories
         : defaultGroups.taskCategories,
+      contractTopics: (Array.isArray(savedGroups.contractTopics) && savedGroups.contractTopics.length > 0)
+        ? savedGroups.contractTopics
+        : defaultGroups.contractTopics,
       accountTypes: Array.isArray(savedGroups.accountTypes) && savedGroups.accountTypes.length > 0 ? savedGroups.accountTypes : defaultGroups.accountTypes,
       revenueSources: Array.isArray(savedGroups.revenueSources) && savedGroups.revenueSources.length > 0 ? savedGroups.revenueSources : defaultGroups.revenueSources,
       expenseCategories: Array.isArray(savedGroups.expenseCategories) && savedGroups.expenseCategories.length > 0 ? savedGroups.expenseCategories : defaultGroups.expenseCategories,
@@ -592,9 +610,15 @@ function normalizeSystemGroupsData(merged) {
     merged.settings.systemGroups = merged.systemGroups;
   }
 
-  // Garante array de tarefas
+  // Garante array de tarefas, contratos e certificados
   if (!Array.isArray(merged.tasks)) {
     merged.tasks = [];
+  }
+  if (!Array.isArray(merged.contracts)) {
+    merged.contracts = [];
+  }
+  if (!Array.isArray(merged.certificates)) {
+    merged.certificates = [];
   }
 
   // Garante que todas as despesas fixas em todos os meses/anos tenham IDs únicos como string e status válido
@@ -3245,6 +3269,127 @@ class DataStore {
   deleteTask(id) {
     if (!Array.isArray(this.data.tasks)) return;
     this.data.tasks = this.data.tasks.filter(t => t.id !== id);
+    this.save();
+  }
+
+  // --- CONTRATOS (PRAZOS, VITALÍCIO, CONTATOS & ANEXOS) ---
+  getContracts() {
+    if (!Array.isArray(this.data.contracts)) this.data.contracts = [];
+    return this.data.contracts;
+  }
+
+  addContract(contract) {
+    if (!Array.isArray(this.data.contracts)) this.data.contracts = [];
+    const topic = String(contract.topic || 'Outros').trim() || 'Outros';
+    const groups = this.getSystemGroups();
+    if (!Array.isArray(groups.contractTopics)) groups.contractTopics = ['Outros'];
+    if (!groups.contractTopics.some(c => c.toLowerCase() === topic.toLowerCase())) {
+      groups.contractTopics.push(topic);
+      if (this.data.settings) this.data.settings.systemGroups = groups;
+    }
+
+    const newContract = {
+      id: 'ctr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      topic,
+      title: String(contract.title || '').trim(),
+      contractNumber: String(contract.contractNumber || '').trim(),
+      value: Number(contract.value) || 0,
+      periodicity: contract.periodicity || 'Mensal',
+      startDate: String(contract.startDate || '').trim(),
+      endDate: contract.isLifetime ? '' : String(contract.endDate || '').trim(),
+      isLifetime: Boolean(contract.isLifetime),
+      contactName: String(contract.contactName || '').trim(),
+      contactPhone: String(contract.contactPhone || '').trim(),
+      contactEmail: String(contract.contactEmail || '').trim(),
+      extraInfo: String(contract.extraInfo || '').trim(),
+      notes: String(contract.notes || '').trim(),
+      attachments: Array.isArray(contract.attachments) ? contract.attachments : [],
+      status: 'Ativo',
+      createdAt: new Date().toISOString(),
+      closedAt: null
+    };
+    this.data.contracts.unshift(newContract);
+    this.save();
+    return newContract;
+  }
+
+  updateContract(id, updates) {
+    const list = this.getContracts();
+    const idx = list.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    if (updates.topic) {
+      const topic = String(updates.topic).trim();
+      const groups = this.getSystemGroups();
+      if (!Array.isArray(groups.contractTopics)) groups.contractTopics = ['Outros'];
+      if (topic && !groups.contractTopics.some(t => t.toLowerCase() === topic.toLowerCase())) {
+        groups.contractTopics.push(topic);
+        if (this.data.settings) this.data.settings.systemGroups = groups;
+      }
+    }
+    list[idx] = { ...list[idx], ...updates };
+    if (list[idx].isLifetime) list[idx].endDate = '';
+    this.save();
+    return list[idx];
+  }
+
+  closeContract(id) {
+    return this.updateContract(id, {
+      status: 'Encerrado',
+      closedAt: new Date().toISOString()
+    });
+  }
+
+  reopenContract(id) {
+    return this.updateContract(id, {
+      status: 'Ativo',
+      closedAt: null
+    });
+  }
+
+  deleteContract(id) {
+    if (!Array.isArray(this.data.contracts)) return;
+    this.data.contracts = this.data.contracts.filter(c => c.id !== id);
+    this.save();
+  }
+
+  // --- CERTIFICADOS DE CURSOS ---
+  getCertificates() {
+    if (!Array.isArray(this.data.certificates)) this.data.certificates = [];
+    return this.data.certificates;
+  }
+
+  addCertificate(cert) {
+    if (!Array.isArray(this.data.certificates)) this.data.certificates = [];
+    const newCert = {
+      id: 'cert_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      courseName: String(cert.courseName || '').trim(),
+      institution: String(cert.institution || '').trim(),
+      category: String(cert.category || 'Geral').trim() || 'Geral',
+      completionDate: String(cert.completionDate || '').trim(),
+      hours: Number(cert.hours) || 0,
+      code: String(cert.code || '').trim(),
+      expiryDate: String(cert.expiryDate || '').trim(),
+      notes: String(cert.notes || '').trim(),
+      attachments: Array.isArray(cert.attachments) ? cert.attachments : [],
+      createdAt: new Date().toISOString()
+    };
+    this.data.certificates.unshift(newCert);
+    this.save();
+    return newCert;
+  }
+
+  updateCertificate(id, updates) {
+    const list = this.getCertificates();
+    const idx = list.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    list[idx] = { ...list[idx], ...updates };
+    this.save();
+    return list[idx];
+  }
+
+  deleteCertificate(id) {
+    if (!Array.isArray(this.data.certificates)) return;
+    this.data.certificates = this.data.certificates.filter(c => c.id !== id);
     this.save();
   }
 

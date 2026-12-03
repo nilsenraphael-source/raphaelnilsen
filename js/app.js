@@ -114,6 +114,14 @@ const app = {
   tarefasFilterStatus: 'pendentes',
   tarefasFilterCategory: 'todas',
   tarefasSearch: '',
+  contratosFilterStatus: 'ativos',
+  contratosFilterTopic: 'todos',
+  contratosSearch: '',
+  currentContractAttachments: [],
+  contratosSubtab: 'contratos',
+  certificadosFilterArea: 'todas',
+  certificadosSearch: '',
+  currentCertAttachments: [],
 
   init() {
     this.preconfigureAllDateFields();
@@ -513,6 +521,7 @@ const app = {
       cartoes: 'Cartão de Crédito e Compras Parceladas',
       senhas: 'Cofre de Senhas Protegido',
       tarefas: 'Tarefas & Pendências',
+      contratos: 'Contratos & Certificados',
       sonhos: 'Sonhos & Metas',
       bombeiro: 'Bombeiro Comunitário (Ressarcimentos)',
       jotur: 'Controle de Troco Jotur',
@@ -699,6 +708,14 @@ const app = {
           return `<option value="${escapeHtml(cat)}" ${cat === prevVal ? 'selected' : ''}>${meta.icon} ${escapeHtml(cat)}</option>`;
         }).join('');
       }
+      const contractTopicSelect = document.getElementById('ct_topic');
+      if (contractTopicSelect && Array.isArray(groups.contractTopics)) {
+        const prevVal = contractTopicSelect.value;
+        contractTopicSelect.innerHTML = groups.contractTopics.map(topic => {
+          const meta = this.getContractTopicMeta ? this.getContractTopicMeta(topic) : { icon: '📁' };
+          return `<option value="${escapeHtml(topic)}" ${topic === prevVal ? 'selected' : ''}>${meta.icon} ${escapeHtml(topic)}</option>`;
+        }).join('');
+      }
 
       // 4. Selects de Cartão de Crédito (#card_type, #edit_card_type)
       ['card_type', 'edit_card_type'].forEach(id => {
@@ -772,6 +789,7 @@ const app = {
     this.renderYearSelector();
     this.populateSystemSelects();
     this.updateSidebarTarefasBadge();
+    this.updateSidebarContratosBadge();
     switch (this.currentTab) {
       case 'resumo':
         this.renderResumo();
@@ -790,6 +808,9 @@ const app = {
         break;
       case 'tarefas':
         this.renderTarefas();
+        break;
+      case 'contratos':
+        this.renderContratos();
         break;
       case 'sonhos':
         this.renderSonhos();
@@ -9480,6 +9501,97 @@ const app = {
       });
     }
 
+    // Formulário Novo / Editar Contrato
+    const formContrato = document.getElementById('formContrato');
+    if (formContrato) {
+      formContrato.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('ct_id')?.value;
+        const isLifetime = Boolean(document.getElementById('ct_is_lifetime')?.checked);
+        const startDate = (document.getElementById('ct_start_date')?.value || '').trim();
+        const endDate = isLifetime ? '' : (document.getElementById('ct_end_date')?.value || '').trim();
+
+        const dados = {
+          topic: 'Geral',
+          title: (document.getElementById('ct_title')?.value || '').trim(),
+          contractNumber: '',
+          value: parseMoney(document.getElementById('ct_value')?.value || ''),
+          periodicity: '',
+          startDate,
+          endDate,
+          isLifetime,
+          contactName: (document.getElementById('ct_contact_name')?.value || '').trim(),
+          contactPhone: (document.getElementById('ct_contact_phone')?.value || '').trim(),
+          contactEmail: (document.getElementById('ct_contact_email')?.value || '').trim(),
+          extraInfo: (document.getElementById('ct_extra_info')?.value || '').trim(),
+          notes: (document.getElementById('ct_notes')?.value || '').trim(),
+          attachments: Array.isArray(this.currentContractAttachments) ? [...this.currentContractAttachments] : []
+        };
+
+        if (!dados.title) {
+          this.showToast('Informe o nome ou objeto do contrato.', 'warning');
+          return;
+        }
+        if (!dados.isLifetime && !dados.endDate) {
+          this.showToast('Informe a Data de Fim ou marque a opção "Contrato Vitalício".', 'warning');
+          return;
+        }
+
+        if (id) {
+          store.updateContract(id, dados);
+          this.showToast('✅ Contrato atualizado com sucesso!', 'success');
+        } else {
+          store.addContract(dados);
+          this.showToast('📑 Contrato cadastrado com sucesso!', 'success');
+        }
+
+        this.currentContractAttachments = [];
+        this.closeModal('modalContrato');
+        formContrato.reset();
+        this.populateSystemSelects();
+        this.updateSidebarContratosBadge();
+        this.renderContratos();
+      });
+    }
+
+    // Formulário Novo / Editar Certificado de Curso
+    const formCertificado = document.getElementById('formCertificado');
+    if (formCertificado) {
+      formCertificado.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('cert_id')?.value;
+        const dados = {
+          courseName: (document.getElementById('cert_course_name')?.value || '').trim(),
+          institution: (document.getElementById('cert_institution')?.value || '').trim(),
+          category: '',
+          completionDate: (document.getElementById('cert_completion_date')?.value || '').trim(),
+          hours: Number(document.getElementById('cert_hours')?.value) || 0,
+          code: '',
+          expiryDate: (document.getElementById('cert_expiry_date')?.value || '').trim(),
+          notes: (document.getElementById('cert_notes')?.value || '').trim(),
+          attachments: Array.isArray(this.currentCertAttachments) ? [...this.currentCertAttachments] : []
+        };
+
+        if (!dados.courseName) {
+          this.showToast('Informe o nome do curso / certificado.', 'warning');
+          return;
+        }
+
+        if (id) {
+          store.updateCertificate(id, dados);
+          this.showToast('✅ Certificado atualizado com sucesso!', 'success');
+        } else {
+          store.addCertificate(dados);
+          this.showToast('🎓 Certificado arquivado com sucesso!', 'success');
+        }
+
+        this.currentCertAttachments = [];
+        this.closeModal('modalCertificado');
+        formCertificado.reset();
+        this.renderContratos();
+      });
+    }
+
     // Formulário Configuração Supabase
     const formSupabase = document.getElementById('formConfigSupabase');
     if (formSupabase) {
@@ -9607,6 +9719,13 @@ const app = {
         title: 'Categorias de Tarefas',
         subtitle: 'Grupos personalizados para separar e organizar a página Tarefas',
         color: '#60a5fa'
+      },
+      {
+        key: 'contractTopics',
+        icon: '📑',
+        title: 'Tópicos de Contratos',
+        subtitle: 'Grupos personalizados para organizar a página Contratos',
+        color: '#a78bfa'
       },
       {
         key: 'investmentTypes',
@@ -10825,6 +10944,1025 @@ const app = {
           </div>
         `;
       });
+    }
+
+    html += `</div>`;
+    container.innerHTML = html;
+  },
+
+  // =========================================================================
+  // 12. MÓDULO GESTÃO DE CONTRATOS (TÓPICOS, PRAZOS/VITALÍCIO, CONTATOS & ANEXOS)
+  // =========================================================================
+  getContractTopicMeta(topic) {
+    const t = String(topic || 'Outros').toLowerCase();
+    if (t.includes('imóv') || t.includes('imov') || t.includes('alug') || t.includes('casa') || t.includes('apart')) {
+      return { icon: '🏢', color: '#34d399', bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.45)' };
+    }
+    if (t.includes('veíc') || t.includes('veic') || t.includes('segur') || t.includes('carro') || t.includes('moto')) {
+      return { icon: '🚗', color: '#fb7185', bg: 'rgba(244, 63, 94, 0.16)', border: 'rgba(244, 63, 94, 0.45)' };
+    }
+    if (t.includes('serv') || t.includes('internet') || t.includes('luz') || t.includes('água') || t.includes('telef')) {
+      return { icon: '🌐', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)' };
+    }
+    if (t.includes('seven') || t.includes('comerc') || t.includes('cliente')) {
+      return { icon: '7️⃣', color: '#818cf8', bg: 'rgba(99, 102, 241, 0.2)', border: 'rgba(99, 102, 241, 0.5)' };
+    }
+    if (t.includes('financ') || t.includes('banco') || t.includes('consórc')) {
+      return { icon: '🏦', color: '#fbbf24', bg: 'rgba(245, 158, 11, 0.18)', border: 'rgba(245, 158, 11, 0.48)' };
+    }
+    if (t.includes('saúd') || t.includes('saud') || t.includes('plano') || t.includes('médic')) {
+      return { icon: '🏥', color: '#f472b6', bg: 'rgba(236, 72, 153, 0.16)', border: 'rgba(236, 72, 153, 0.45)' };
+    }
+    return { icon: '📑', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.16)', border: 'rgba(148, 163, 184, 0.35)' };
+  },
+
+  getContractDeadlineInfo(c) {
+    if (c.status === 'Encerrado') {
+      const closedDate = c.closedAt ? formatDateBR(c.closedAt.split('T')[0]) : '';
+      return {
+        isExpired: false,
+        isExpiringSoon: false,
+        isLifetime: Boolean(c.isLifetime),
+        daysDiff: 99999,
+        cardClass: 'closed',
+        badgeClass: 'completed',
+        badgeText: closedDate ? `📁 Encerrado em ${closedDate}` : '📁 Encerrado'
+      };
+    }
+
+    if (c.isLifetime) {
+      return {
+        isExpired: false,
+        isExpiringSoon: false,
+        isLifetime: true,
+        daysDiff: 99998,
+        cardClass: 'lifetime',
+        badgeClass: 'on-time',
+        badgeStyle: 'background:rgba(139, 92, 246, 0.22); color:#c4b5fd; border:1px solid rgba(139, 92, 246, 0.5);',
+        badgeText: '♾️ Contrato Vitalício'
+      };
+    }
+
+    if (!c.endDate) {
+      return {
+        isExpired: false,
+        isExpiringSoon: false,
+        isLifetime: false,
+        daysDiff: 9999,
+        cardClass: '',
+        badgeClass: 'on-time',
+        badgeText: '📅 Sem data de fim'
+      };
+    }
+
+    const todayStr = this.getTodayISO();
+    const todayDate = new Date(todayStr + 'T00:00:00');
+    const endDate = new Date(c.endDate + 'T00:00:00');
+    const daysDiff = Math.round((endDate - todayDate) / (1000 * 60 * 60 * 24));
+
+    if (daysDiff < 0) {
+      const late = Math.abs(daysDiff);
+      return {
+        isExpired: true,
+        isExpiringSoon: false,
+        isLifetime: false,
+        daysDiff,
+        cardClass: 'expired',
+        badgeClass: 'overdue',
+        badgeText: `⚠️ VENCIDO há ${late} ${late === 1 ? 'dia' : 'dias'}`
+      };
+    }
+
+    if (daysDiff === 0) {
+      return {
+        isExpired: false,
+        isExpiringSoon: true,
+        isLifetime: false,
+        daysDiff: 0,
+        cardClass: 'expiring',
+        badgeClass: 'due-today',
+        badgeText: '⏰ Vence HOJE'
+      };
+    }
+
+    if (daysDiff <= 30) {
+      return {
+        isExpired: false,
+        isExpiringSoon: true,
+        isLifetime: false,
+        daysDiff,
+        cardClass: 'expiring',
+        badgeClass: 'due-today',
+        badgeText: `⏰ Vence em ${daysDiff} ${daysDiff === 1 ? 'dia' : 'dias'}`
+      };
+    }
+
+    return {
+      isExpired: false,
+      isExpiringSoon: false,
+      isLifetime: false,
+      daysDiff,
+      cardClass: '',
+      badgeClass: 'on-time',
+      badgeText: `✅ Vigente (faltam ${daysDiff} dias)`
+    };
+  },
+
+  updateSidebarContratosBadge() {
+    const badge = document.getElementById('sidebarContratosBadge');
+    if (!badge) return;
+    const list = store.getContracts();
+    const alertCount = list.filter(c => {
+      if (c.status === 'Encerrado') return false;
+      const info = this.getContractDeadlineInfo(c);
+      return info.isExpired || info.isExpiringSoon;
+    }).length;
+
+    if (alertCount > 0) {
+      badge.textContent = String(alertCount);
+      badge.title = `${alertCount} contrato(s) vencido(s) ou vencendo em até 30 dias`;
+      badge.style.display = 'inline-flex';
+    } else {
+      badge.style.display = 'none';
+    }
+  },
+
+  toggleContractLifetimeField() {
+    const chk = document.getElementById('ct_is_lifetime');
+    const endInp = document.getElementById('ct_end_date');
+    const endGrp = document.getElementById('ct_end_date_group');
+    if (!chk || !endInp) return;
+    if (chk.checked) {
+      endInp.value = '';
+      endInp.disabled = true;
+      if (endGrp) endGrp.style.opacity = '0.45';
+    } else {
+      endInp.disabled = false;
+      if (endGrp) endGrp.style.opacity = '1';
+    }
+  },
+
+  compressImageToDataUrl(file, maxDim = 1280, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Falha ao ler imagem'));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => resolve(ev.target.result);
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (e) {
+            resolve(ev.target.result);
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  },
+
+  readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
+      reader.onload = (ev) => resolve(ev.target.result);
+      reader.readAsDataURL(file);
+    });
+  },
+
+  async handleContractFilesSelected(inputEl) {
+    const files = Array.from(inputEl?.files || []);
+    if (files.length === 0) return;
+
+    if (!Array.isArray(this.currentContractAttachments)) {
+      this.currentContractAttachments = [];
+    }
+
+    let added = 0;
+    for (const file of files) {
+      if (file.size > 6 * 1024 * 1024) {
+        this.showToast(`⚠️ "${file.name}" excede 6 MB. Envie um arquivo menor.`, 'warning');
+        continue;
+      }
+      try {
+        const isImg = (file.type || '').startsWith('image/');
+        const dataUrl = isImg
+          ? await this.compressImageToDataUrl(file, 1280, 0.78)
+          : await this.readFileAsDataUrl(file);
+        this.currentContractAttachments.push({
+          id: 'att_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          name: file.name,
+          type: file.type || (isImg ? 'image/jpeg' : 'application/octet-stream'),
+          size: file.size,
+          dataUrl,
+          addedAt: new Date().toISOString()
+        });
+        added++;
+      } catch (err) {
+        console.error('Erro ao anexar arquivo:', err);
+        this.showToast(`Erro ao ler "${file.name}".`, 'warning');
+      }
+    }
+
+    if (inputEl) inputEl.value = '';
+    this.renderContractAttachmentsEditor();
+    if (added > 0) {
+      this.showToast(`📎 ${added} ${added === 1 ? 'anexo adicionado' : 'anexos adicionados'}!`, 'success');
+    }
+  },
+
+  renderContractAttachmentsEditor() {
+    const listEl = document.getElementById('ct_attachments_list');
+    if (!listEl) return;
+    const atts = this.currentContractAttachments || [];
+    if (atts.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted); padding:0.25rem 0;">Nenhum arquivo ou foto anexado ainda.</div>`;
+      return;
+    }
+    listEl.innerHTML = atts.map((att, idx) => {
+      const isImg = (att.type || '').startsWith('image/');
+      const sizeKb = Math.max(1, Math.round((att.size || 0) / 1024));
+      return `
+        <div class="contract-attach-edit-item">
+          <div style="display:flex; align-items:center; gap:0.55rem; min-width:0;">
+            ${isImg && att.dataUrl ? `<img src="${att.dataUrl}" alt="" style="width:32px; height:32px; object-fit:cover; border-radius:6px; border:1px solid var(--border-subtle); flex-shrink:0;">` : `<span style="font-size:1.1rem;">📄</span>`}
+            <div style="min-width:0;">
+              <div style="color:var(--text-white); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px;">${escapeHtml(att.name)}</div>
+              <div style="font-size:0.7rem; color:var(--text-muted);">${sizeKb} KB</div>
+            </div>
+          </div>
+          <button type="button" class="btn-table-icon delete" title="Remover anexo" onclick="app.removeContractAttachment(${idx})">✕</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  removeContractAttachment(idx) {
+    if (!Array.isArray(this.currentContractAttachments)) return;
+    this.currentContractAttachments.splice(idx, 1);
+    this.renderContractAttachmentsEditor();
+  },
+
+  previewContractAttachment(contractId, attId) {
+    const contract = store.getContracts().find(c => c.id === contractId);
+    if (!contract) return;
+    const att = (contract.attachments || []).find(a => a.id === attId);
+    if (!att || !att.dataUrl) {
+      this.showToast('Anexo não encontrado.', 'warning');
+      return;
+    }
+    const titleEl = document.getElementById('previewAnexoTitle');
+    const bodyEl = document.getElementById('previewAnexoBody');
+    const dlEl = document.getElementById('previewAnexoDownload');
+
+    if (titleEl) titleEl.textContent = `📎 ${att.name}`;
+    if (dlEl) {
+      dlEl.href = att.dataUrl;
+      dlEl.setAttribute('download', att.name || 'anexo');
+    }
+
+    const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
+    const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
+
+    if (bodyEl) {
+      if (isImg) {
+        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
+      } else if (isPdf) {
+        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
+      } else {
+        bodyEl.innerHTML = `
+          <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
+            <div style="font-size:3rem; margin-bottom:0.75rem;">📄</div>
+            <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
+            <p style="font-size:0.85rem; color:var(--text-muted);">Clique no botão <strong>Baixar Arquivo</strong> abaixo para abrir este documento no seu computador ou celular.</p>
+          </div>
+        `;
+      }
+    }
+
+    this.openModal('modalPreviewAnexo');
+  },
+
+  setContratosStatusFilter(status) {
+    this.contratosFilterStatus = status;
+    this.renderContratos();
+  },
+
+  setContratosTopicFilter(topic) {
+    this.contratosFilterTopic = topic;
+    this.renderContratos();
+  },
+
+  setContratosSearch(val) {
+    this.contratosSearch = val;
+    this.renderContratos();
+  },
+
+  openModalNovoContrato() {
+    const form = document.getElementById('formContrato');
+    if (form) form.reset();
+    document.getElementById('ct_id').value = '';
+    document.getElementById('modalContratoTitulo').textContent = '📑 Novo Contrato';
+    document.getElementById('ct_start_date').value = this.getTodayISO();
+    document.getElementById('ct_is_lifetime').checked = false;
+    this.toggleContractLifetimeField();
+    this.currentContractAttachments = [];
+    this.renderContractAttachmentsEditor();
+    this.openModal('modalContrato');
+  },
+
+  openModalEditarContrato(id) {
+    const c = store.getContracts().find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('ct_id').value = c.id;
+    document.getElementById('modalContratoTitulo').textContent = `✏️ Editar Contrato: ${c.title}`;
+    document.getElementById('ct_title').value = c.title || '';
+    document.getElementById('ct_value').value = c.value ? formatMoneyDisplay(c.value) : '';
+    document.getElementById('ct_start_date').value = c.startDate || '';
+    document.getElementById('ct_is_lifetime').checked = Boolean(c.isLifetime);
+    document.getElementById('ct_end_date').value = c.isLifetime ? '' : (c.endDate || '');
+    this.toggleContractLifetimeField();
+    document.getElementById('ct_contact_name').value = c.contactName || '';
+    document.getElementById('ct_contact_phone').value = c.contactPhone || '';
+    document.getElementById('ct_contact_email').value = c.contactEmail || '';
+    document.getElementById('ct_extra_info').value = c.extraInfo || '';
+    document.getElementById('ct_notes').value = c.notes || '';
+    this.currentContractAttachments = Array.isArray(c.attachments) ? JSON.parse(JSON.stringify(c.attachments)) : [];
+    this.renderContractAttachmentsEditor();
+    this.openModal('modalContrato');
+  },
+
+  encerrarContrato(id) {
+    if (confirm('Deseja encerrar este contrato? Ele será movido para a aba Encerrados.')) {
+      store.closeContract(id);
+      this.updateSidebarContratosBadge();
+      this.renderContratos();
+      this.showToast('📁 Contrato encerrado!', 'success');
+    }
+  },
+
+  reativarContrato(id) {
+    store.reopenContract(id);
+    this.updateSidebarContratosBadge();
+    this.renderContratos();
+    this.showToast('↩ Contrato reativado para Em Aberto.', 'info');
+  },
+
+  excluirContrato(id) {
+    if (confirm('Deseja excluir este contrato e seus anexos permanentemente?')) {
+      store.deleteContract(id);
+      this.updateSidebarContratosBadge();
+      this.renderContratos();
+      this.showToast('Contrato excluído.', 'info');
+    }
+  },
+
+  openModalTopicosContrato() {
+    this.renderContractTopicsModal();
+    this.openModal('modalTopicosContrato');
+  },
+
+  renderContractTopicsModal() {
+    const listEl = document.getElementById('contractTopicsModalList');
+    if (!listEl) return;
+    const topics = store.getSystemGroups()?.contractTopics || ['Outros'];
+    listEl.innerHTML = topics.map((topic, idx) => {
+      const meta = this.getContractTopicMeta(topic);
+      return `
+        <div class="cfg-tag-item" style="border-color:${meta.border}; background:${meta.bg};">
+          <span class="cfg-tag-text" style="color:${meta.color};">${meta.icon} ${escapeHtml(topic)}</span>
+          <div class="cfg-tag-actions">
+            <button type="button" class="cfg-tag-btn" title="Renomear tópico" onclick="app.renameContractTopicFromModal(${idx})">✏️</button>
+            ${topics.length > 1 ? `<button type="button" class="cfg-tag-btn danger" title="Remover tópico" onclick="app.deleteContractTopicFromModal(${idx})">✕</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  addContractTopicFromModal() {
+    const inp = document.getElementById('new_contract_topic_input');
+    const name = (inp?.value || '').trim();
+    if (!name) return;
+    const groups = store.getSystemGroups();
+    if (!Array.isArray(groups.contractTopics)) groups.contractTopics = ['Outros'];
+    if (groups.contractTopics.some(t => t.toLowerCase() === name.toLowerCase())) {
+      this.showToast('Este tópico já existe.', 'warning');
+      return;
+    }
+    groups.contractTopics.push(name);
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (inp) inp.value = '';
+    this.populateSystemSelects();
+    this.renderContractTopicsModal();
+    this.renderContratos();
+    this.showToast(`🏷️ Tópico "${name}" criado!`, 'success');
+  },
+
+  renameContractTopicFromModal(idx) {
+    const groups = store.getSystemGroups();
+    const topics = groups.contractTopics || [];
+    const oldName = topics[idx];
+    if (!oldName) return;
+    const newName = prompt('Novo nome do tópico:', oldName);
+    if (!newName || !newName.trim() || newName.trim() === oldName) return;
+    const clean = newName.trim();
+    topics[idx] = clean;
+    store.getContracts().forEach(c => {
+      if (c.topic === oldName) c.topic = clean;
+    });
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (this.contratosFilterTopic === oldName) this.contratosFilterTopic = clean;
+    this.populateSystemSelects();
+    this.renderContractTopicsModal();
+    this.renderContratos();
+    this.showToast(`Tópico renomeado para "${clean}".`, 'success');
+  },
+
+  deleteContractTopicFromModal(idx) {
+    const groups = store.getSystemGroups();
+    const topics = groups.contractTopics || [];
+    const name = topics[idx];
+    if (!name) return;
+    if (!confirm(`Remover o tópico "${name}"? Os contratos existentes nele continuarão salvos.`)) return;
+    topics.splice(idx, 1);
+    if (store.data.settings) store.data.settings.systemGroups = groups;
+    store.save();
+    if (this.contratosFilterTopic === name) this.contratosFilterTopic = 'todos';
+    this.populateSystemSelects();
+    this.renderContractTopicsModal();
+    this.renderContratos();
+    this.showToast(`Tópico "${name}" removido.`, 'info');
+  },
+
+  setContratosSubtab(subtab) {
+    this.contratosSubtab = subtab;
+    this.renderContratos();
+  },
+
+  setCertificadosAreaFilter(area) {
+    this.certificadosFilterArea = area;
+    this.renderContratos();
+  },
+
+  setCertificadosSearch(val) {
+    this.certificadosSearch = val;
+    this.renderContratos();
+  },
+
+  async handleCertFilesSelected(inputEl) {
+    const files = Array.from(inputEl?.files || []);
+    if (files.length === 0) return;
+    if (!Array.isArray(this.currentCertAttachments)) this.currentCertAttachments = [];
+
+    let added = 0;
+    for (const file of files) {
+      if (file.size > 6 * 1024 * 1024) {
+        this.showToast(`⚠️ "${file.name}" excede 6 MB. Envie um arquivo menor.`, 'warning');
+        continue;
+      }
+      try {
+        const isImg = (file.type || '').startsWith('image/');
+        const dataUrl = isImg
+          ? await this.compressImageToDataUrl(file, 1400, 0.82)
+          : await this.readFileAsDataUrl(file);
+        this.currentCertAttachments.push({
+          id: 'catt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          name: file.name,
+          type: file.type || (isImg ? 'image/jpeg' : 'application/octet-stream'),
+          size: file.size,
+          dataUrl,
+          addedAt: new Date().toISOString()
+        });
+        added++;
+      } catch (err) {
+        console.error('Erro ao anexar certificado:', err);
+        this.showToast(`Erro ao ler "${file.name}".`, 'warning');
+      }
+    }
+
+    if (inputEl) inputEl.value = '';
+    this.renderCertAttachmentsEditor();
+    if (added > 0) {
+      this.showToast(`📎 ${added} ${added === 1 ? 'arquivo adicionado' : 'arquivos adicionados'}!`, 'success');
+    }
+  },
+
+  renderCertAttachmentsEditor() {
+    const listEl = document.getElementById('cert_attachments_list');
+    if (!listEl) return;
+    const atts = this.currentCertAttachments || [];
+    if (atts.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted); padding:0.25rem 0;">Nenhum arquivo ou foto anexado ainda.</div>`;
+      return;
+    }
+    listEl.innerHTML = atts.map((att, idx) => {
+      const isImg = (att.type || '').startsWith('image/');
+      const sizeKb = Math.max(1, Math.round((att.size || 0) / 1024));
+      return `
+        <div class="contract-attach-edit-item">
+          <div style="display:flex; align-items:center; gap:0.55rem; min-width:0;">
+            ${isImg && att.dataUrl ? `<img src="${att.dataUrl}" alt="" style="width:32px; height:32px; object-fit:cover; border-radius:6px; border:1px solid var(--border-subtle); flex-shrink:0;">` : `<span style="font-size:1.1rem;">📄</span>`}
+            <div style="min-width:0;">
+              <div style="color:var(--text-white); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px;">${escapeHtml(att.name)}</div>
+              <div style="font-size:0.7rem; color:var(--text-muted);">${sizeKb} KB</div>
+            </div>
+          </div>
+          <button type="button" class="btn-table-icon delete" title="Remover anexo" onclick="app.removeCertAttachment(${idx})">✕</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  removeCertAttachment(idx) {
+    if (!Array.isArray(this.currentCertAttachments)) return;
+    this.currentCertAttachments.splice(idx, 1);
+    this.renderCertAttachmentsEditor();
+  },
+
+  previewCertAttachment(certId, attId) {
+    const cert = store.getCertificates().find(c => c.id === certId);
+    if (!cert) return;
+    const att = (cert.attachments || []).find(a => a.id === attId);
+    if (!att || !att.dataUrl) {
+      this.showToast('Anexo não encontrado.', 'warning');
+      return;
+    }
+    const titleEl = document.getElementById('previewAnexoTitle');
+    const bodyEl = document.getElementById('previewAnexoBody');
+    const dlEl = document.getElementById('previewAnexoDownload');
+
+    if (titleEl) titleEl.textContent = `🎓 ${cert.courseName} — ${att.name}`;
+    if (dlEl) {
+      dlEl.href = att.dataUrl;
+      dlEl.setAttribute('download', att.name || 'certificado');
+    }
+
+    const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
+    const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
+
+    if (bodyEl) {
+      if (isImg) {
+        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
+      } else if (isPdf) {
+        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
+      } else {
+        bodyEl.innerHTML = `
+          <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
+            <div style="font-size:3rem; margin-bottom:0.75rem;">🎓</div>
+            <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
+            <p style="font-size:0.85rem; color:var(--text-muted);">Clique em <strong>Baixar Arquivo</strong> para abrir este certificado.</p>
+          </div>
+        `;
+      }
+    }
+    this.openModal('modalPreviewAnexo');
+  },
+
+  openModalNovoCertificado() {
+    const form = document.getElementById('formCertificado');
+    if (form) form.reset();
+    document.getElementById('cert_id').value = '';
+    document.getElementById('modalCertificadoTitulo').textContent = '🎓 Cadastrar Certificado';
+    document.getElementById('cert_completion_date').value = this.getTodayISO();
+    this.currentCertAttachments = [];
+    this.renderCertAttachmentsEditor();
+    this.openModal('modalCertificado');
+  },
+
+  openModalEditarCertificado(id) {
+    const cert = store.getCertificates().find(c => c.id === id);
+    if (!cert) return;
+    document.getElementById('cert_id').value = cert.id;
+    document.getElementById('modalCertificadoTitulo').textContent = `✏️ Editar Certificado`;
+    document.getElementById('cert_course_name').value = cert.courseName || '';
+    document.getElementById('cert_institution').value = cert.institution || '';
+    document.getElementById('cert_completion_date').value = cert.completionDate || '';
+    document.getElementById('cert_hours').value = cert.hours || '';
+    document.getElementById('cert_expiry_date').value = cert.expiryDate || '';
+    document.getElementById('cert_notes').value = cert.notes || '';
+    this.currentCertAttachments = Array.isArray(cert.attachments) ? JSON.parse(JSON.stringify(cert.attachments)) : [];
+    this.renderCertAttachmentsEditor();
+    this.openModal('modalCertificado');
+  },
+
+  excluirCertificado(id) {
+    if (confirm('Deseja excluir este certificado e seus anexos permanentemente?')) {
+      store.deleteCertificate(id);
+      this.renderContratos();
+      this.showToast('Certificado removido.', 'info');
+    }
+  },
+
+  renderCertificadosHtml() {
+    const allCerts = store.getCertificates();
+    const totalHours = allCerts.reduce((sum, c) => sum + (Number(c.hours) || 0), 0);
+    const withFiles = allCerts.filter(c => Array.isArray(c.attachments) && c.attachments.length > 0).length;
+
+    let filtered = allCerts;
+    const q = (this.certificadosSearch || '').toLowerCase().trim();
+    if (q) {
+      filtered = filtered.filter(c =>
+        (c.courseName || '').toLowerCase().includes(q) ||
+        (c.institution || '').toLowerCase().includes(q) ||
+        (c.notes || '').toLowerCase().includes(q)
+      );
+    }
+
+    filtered = [...filtered].sort((a, b) => String(b.completionDate || b.createdAt || '').localeCompare(String(a.completionDate || a.createdAt || '')));
+
+    const todayStr = this.getTodayISO();
+
+    let html = `
+      <div class="card" style="margin-bottom: 1.25rem;">
+        <div class="card-header" style="flex-wrap:wrap; gap:0.85rem;">
+          <div class="card-title-group">
+            <div class="card-icon" style="background:rgba(16, 185, 129, 0.18); color:#34d399;">🎓</div>
+            <div>
+              <h3 class="card-title">Arquivo de Certificados de Cursos</h3>
+              <span class="card-subtitle">Guarde todos os seus certificados concluídos com instituição, carga horária e fotos ou PDFs anexados.</span>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" style="width:auto; padding:0 1.2rem; height:40px; background:linear-gradient(135deg, #10b981, #059669);" onclick="app.openModalNovoCertificado()">
+            + Novo Certificado
+          </button>
+        </div>
+
+        <!-- KPIs -->
+        <div class="tasks-kpi-grid">
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">🎓 Certificados Arquivados</span>
+            <span class="tasks-kpi-val" style="color:#34d399;">${allCerts.length}</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">⏱️ Carga Horária Total</span>
+            <span class="tasks-kpi-val" style="color:#60a5fa;">${totalHours}h</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">📎 Com Arquivo / Foto</span>
+            <span class="tasks-kpi-val" style="color:#c4b5fd;">${withFiles}</span>
+          </div>
+        </div>
+
+        <!-- Busca -->
+        <div class="tasks-toolbar" style="justify-content:flex-end;">
+          <div style="min-width:240px; flex:0 1 340px;">
+            <input type="text" class="form-input" style="height:38px; font-size:0.84rem;" placeholder="🔍 Buscar curso, instituição ou observação..." value="${escapeHtml(this.certificadosSearch || '')}" oninput="app.setCertificadosSearch(this.value)">
+          </div>
+        </div>
+    `;
+
+    if (filtered.length === 0) {
+      html += `
+        <div style="text-align:center; padding:3rem 1rem; border:1px dashed var(--border-strong); border-radius:var(--radius-lg); color:var(--text-muted); margin-top:1rem;">
+          <div style="font-size:2.4rem; margin-bottom:0.5rem;">🎓</div>
+          <h4 style="color:var(--text-white); margin-bottom:0.35rem;">Nenhum certificado arquivado ainda</h4>
+          <p style="font-size:0.85rem; margin-bottom:1.1rem;">Cadastre seus cursos concluídos e anexe o PDF ou foto do certificado para ter sempre à mão.</p>
+          <button type="button" class="btn-primary" style="width:auto; padding:0.55rem 1.25rem; background:linear-gradient(135deg, #10b981, #059669);" onclick="app.openModalNovoCertificado()">
+            + Cadastrar Primeiro Certificado
+          </button>
+        </div>
+      `;
+    } else {
+      html += `<div class="contract-cards-grid" style="margin-top:1rem;">`;
+      filtered.forEach(cert => {
+        const atts = Array.isArray(cert.attachments) ? cert.attachments : [];
+        const isExpired = cert.expiryDate && cert.expiryDate < todayStr;
+        html += `
+          <div class="contract-card ${isExpired ? 'expired' : ''}" style="${!isExpired ? 'border-top:4px solid #10b981;' : ''}">
+            <div class="contract-card-top">
+              <div style="min-width:0;">
+                <div class="contract-card-title">🎓 ${escapeHtml(cert.courseName)}</div>
+                ${cert.institution ? `<div style="font-size:0.78rem; color:#93c5fd; font-weight:600; margin-top:0.2rem;">🏛️ ${escapeHtml(cert.institution)}</div>` : ''}
+              </div>
+            </div>
+
+            <div class="contract-info-grid">
+              <div class="contract-info-item">
+                <span class="contract-info-label">📅 Conclusão</span>
+                <span class="contract-info-val">${cert.completionDate ? formatDateBR(cert.completionDate) : '-'}</span>
+              </div>
+              <div class="contract-info-item">
+                <span class="contract-info-label">⏱️ Carga Horária</span>
+                <span class="contract-info-val">${cert.hours > 0 ? `${cert.hours}h` : '-'}</span>
+              </div>
+              ${cert.expiryDate ? `
+                <div class="contract-info-item">
+                  <span class="contract-info-label">${isExpired ? '⚠️ Validade (Vencido)' : '📅 Validade'}</span>
+                  <span class="contract-info-val" style="${isExpired ? 'color:#f87171;' : ''}">${formatDateBR(cert.expiryDate)}</span>
+                </div>
+              ` : ''}
+            </div>
+
+            ${atts.length > 0 ? `
+              <div>
+                <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:0.35rem;">📎 Certificado Anexado (${atts.length})</div>
+                <div class="contract-attachments-row">
+                  ${atts.map(att => {
+                    const isImg = (att.type || '').startsWith('image/') || (att.dataUrl || '').startsWith('data:image/');
+                    return `
+                      <button type="button" class="contract-attach-pill" title="Visualizar ou baixar ${escapeHtml(att.name)}" onclick="app.previewCertAttachment('${cert.id}', '${att.id}')">
+                        <span>${isImg ? '🖼️' : '📄'}</span>
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:170px;">${escapeHtml(att.name)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${cert.notes ? `
+              <div class="contract-notes-box">
+                <strong style="color:var(--text-secondary);">📝 Obs:</strong> ${escapeHtml(cert.notes)}
+              </div>
+            ` : ''}
+
+            <div class="contract-card-footer">
+              <span style="font-size:0.74rem; color:#6ee7b7; font-weight:700;">✅ Arquivado</span>
+              <div style="display:flex; gap:0.4rem;">
+                <button type="button" class="btn-table-icon" title="Editar Certificado" onclick="app.openModalEditarCertificado('${cert.id}')">
+                  ✏️
+                </button>
+                <button type="button" class="btn-table-icon delete" title="Excluir Certificado" onclick="app.excluirCertificado('${cert.id}')">
+                  🗑️
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    html += `</div>`;
+    return html;
+  },
+
+  renderContratos() {
+    const container = document.getElementById('contratosContainer');
+    if (!container) return;
+
+    const allContractsCount = store.getContracts().length;
+    const allCertsCount = store.getCertificates().length;
+    const activeSub = this.contratosSubtab || 'contratos';
+
+    const subtabsHtml = `
+      <div class="senhas-subtabs-nav" style="margin-bottom:1.1rem;">
+        <button type="button" class="senhas-subtab-btn ${activeSub === 'contratos' ? 'active' : ''}" onclick="app.setContratosSubtab('contratos')">
+          <span>📑 Contratos</span>
+          <span class="senhas-tab-count">${allContractsCount}</span>
+        </button>
+        <button type="button" class="senhas-subtab-btn ${activeSub === 'certificados' ? 'active' : ''}" onclick="app.setContratosSubtab('certificados')">
+          <span>🎓 Certificados de Cursos</span>
+          <span class="senhas-tab-count">${allCertsCount}</span>
+        </button>
+      </div>
+    `;
+
+    if (activeSub === 'certificados') {
+      container.innerHTML = subtabsHtml + this.renderCertificadosHtml();
+      return;
+    }
+
+    const allContracts = store.getContracts();
+
+    const activeContracts = allContracts.filter(c => c.status !== 'Encerrado');
+    const alertContracts = activeContracts.filter(c => {
+      const info = this.getContractDeadlineInfo(c);
+      return info.isExpired || info.isExpiringSoon;
+    });
+    const lifetimeContracts = activeContracts.filter(c => c.isLifetime);
+    const closedContracts = allContracts.filter(c => c.status === 'Encerrado');
+
+    let filtered = allContracts;
+    if (this.contratosFilterStatus === 'ativos') {
+      filtered = activeContracts;
+    } else if (this.contratosFilterStatus === 'vencendo') {
+      filtered = alertContracts;
+    } else if (this.contratosFilterStatus === 'vitalicios') {
+      filtered = lifetimeContracts;
+    } else if (this.contratosFilterStatus === 'encerrados') {
+      filtered = closedContracts;
+    }
+
+    const q = (this.contratosSearch || '').toLowerCase().trim();
+    if (q) {
+      filtered = filtered.filter(c =>
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.contactName || '').toLowerCase().includes(q) ||
+        (c.contactPhone || '').toLowerCase().includes(q) ||
+        (c.extraInfo || '').toLowerCase().includes(q) ||
+        (c.notes || '').toLowerCase().includes(q)
+      );
+    }
+
+    // Ordenação: vencidos primeiro (vermelho), depois vencendo em 30 dias (amarelo), depois demais ativos, vitalícios, encerrados
+    filtered = [...filtered].sort((a, b) => {
+      const aClosed = a.status === 'Encerrado';
+      const bClosed = b.status === 'Encerrado';
+      if (aClosed !== bClosed) return aClosed ? 1 : -1;
+      const aInfo = this.getContractDeadlineInfo(a);
+      const bInfo = this.getContractDeadlineInfo(b);
+      return (aInfo.daysDiff || 99999) - (bInfo.daysDiff || 99999);
+    });
+
+    let html = subtabsHtml + `
+      <div class="card" style="margin-bottom: 1.25rem;">
+        <div class="card-header" style="flex-wrap:wrap; gap:0.85rem;">
+          <div class="card-title-group">
+            <div class="card-icon" style="background:rgba(139, 92, 246, 0.18); color:#c4b5fd;">📑</div>
+            <div>
+              <h3 class="card-title">Gestão de Contratos</h3>
+              <span class="card-subtitle">Contratos em aberto com início/fim ou vitalício. Fica em <strong>amarelo</strong> 30 dias antes de vencer e em <strong>vermelho</strong> quando vencido.</span>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" style="width:auto; padding:0 1.2rem; height:40px;" onclick="app.openModalNovoContrato()">
+            + Novo Contrato
+          </button>
+        </div>
+
+        <!-- KPIs -->
+        <div class="tasks-kpi-grid">
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">📄 Em Aberto</span>
+            <span class="tasks-kpi-val" style="color:#60a5fa;">${activeContracts.length}</span>
+          </div>
+          <div class="tasks-kpi-card ${alertContracts.length > 0 ? 'overdue-alert' : ''}">
+            <span class="tasks-kpi-label" style="${alertContracts.length > 0 ? 'color:#fca5a5;' : ''}">⚠️ Vencidos / Vencendo (30d)</span>
+            <span class="tasks-kpi-val" style="color:${alertContracts.length > 0 ? '#f87171' : '#94a3b8'};">${alertContracts.length}</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">♾️ Vitalícios</span>
+            <span class="tasks-kpi-val" style="color:#c4b5fd;">${lifetimeContracts.length}</span>
+          </div>
+          <div class="tasks-kpi-card">
+            <span class="tasks-kpi-label">📁 Encerrados</span>
+            <span class="tasks-kpi-val" style="color:#34d399;">${closedContracts.length}</span>
+          </div>
+        </div>
+
+        <!-- Filtros de Status e Busca -->
+        <div class="tasks-toolbar">
+          <div class="tasks-status-tabs">
+            <button type="button" class="tasks-status-btn ${this.contratosFilterStatus === 'ativos' ? 'active' : ''}" onclick="app.setContratosStatusFilter('ativos')">
+              📄 Em Aberto (${activeContracts.length})
+            </button>
+            <button type="button" class="tasks-status-btn overdue-tab ${this.contratosFilterStatus === 'vencendo' ? 'active' : ''}" onclick="app.setContratosStatusFilter('vencendo')">
+              ⚠️ Vencidos / Vencendo (${alertContracts.length})
+            </button>
+            <button type="button" class="tasks-status-btn ${this.contratosFilterStatus === 'vitalicios' ? 'active' : ''}" onclick="app.setContratosStatusFilter('vitalicios')">
+              ♾️ Vitalícios (${lifetimeContracts.length})
+            </button>
+            <button type="button" class="tasks-status-btn ${this.contratosFilterStatus === 'encerrados' ? 'active' : ''}" onclick="app.setContratosStatusFilter('encerrados')">
+              📁 Encerrados (${closedContracts.length})
+            </button>
+            <button type="button" class="tasks-status-btn ${this.contratosFilterStatus === 'todos' ? 'active' : ''}" onclick="app.setContratosStatusFilter('todos')">
+              📑 Todos (${allContracts.length})
+            </button>
+          </div>
+
+          <div style="min-width:220px; flex:0 1 280px;">
+            <input type="text" class="form-input" style="height:38px; font-size:0.84rem;" placeholder="🔍 Buscar contrato, responsável, fone..." value="${escapeHtml(this.contratosSearch || '')}" oninput="app.setContratosSearch(this.value)">
+          </div>
+        </div>
+    `;
+
+    if (filtered.length === 0) {
+      html += `
+        <div style="text-align:center; padding:3rem 1rem; border:1px dashed var(--border-strong); border-radius:var(--radius-lg); color:var(--text-muted); margin-top:1rem;">
+          <div style="font-size:2.2rem; margin-bottom:0.5rem;">📑</div>
+          <h4 style="color:var(--text-white); margin-bottom:0.35rem;">Nenhum contrato encontrado nesta visualização</h4>
+          <p style="font-size:0.85rem; margin-bottom:1.1rem;">Cadastre seus contratos em aberto com prazo ou vitalício, contato do responsável e arquivos anexos.</p>
+          <button type="button" class="btn-primary" style="width:auto; padding:0.55rem 1.25rem;" onclick="app.openModalNovoContrato()">
+            + Novo Contrato
+          </button>
+        </div>
+      `;
+    } else {
+      html += `<div class="contract-cards-grid" style="margin-top:1rem;">`;
+      filtered.forEach(c => {
+        const info = this.getContractDeadlineInfo(c);
+        const isClosed = c.status === 'Encerrado';
+        const cleanPhone = String(c.contactPhone || '').replace(/\D/g, '');
+        const waLink = cleanPhone.length >= 10
+          ? `https://wa.me/${cleanPhone.startsWith('55') ? cleanPhone : '55' + cleanPhone}`
+          : '';
+        const atts = Array.isArray(c.attachments) ? c.attachments : [];
+
+        html += `
+          <div class="contract-card ${info.cardClass}">
+            <div class="contract-card-top">
+              <div style="min-width:0;">
+                <div class="contract-card-title">${escapeHtml(c.title)}</div>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+              <span class="task-badge ${info.badgeClass}" style="${info.badgeStyle || ''}">${info.badgeText}</span>
+              ${c.value > 0 ? `<span class="task-badge cat">💰 ${formatBRL(c.value)}</span>` : ''}
+            </div>
+
+            <!-- Vigência -->
+            <div class="contract-info-grid">
+              <div class="contract-info-item">
+                <span class="contract-info-label">📅 Início</span>
+                <span class="contract-info-val">${c.startDate ? formatDateBR(c.startDate) : '-'}</span>
+              </div>
+              <div class="contract-info-item">
+                <span class="contract-info-label">${c.isLifetime ? '♾️ Vigência' : '🏁 Fim / Vencimento'}</span>
+                <span class="contract-info-val" style="${c.isLifetime ? 'color:#c4b5fd;' : (info.isExpired ? 'color:#f87171;' : (info.isExpiringSoon ? 'color:#fbbf24;' : ''))}">
+                  ${c.isLifetime ? 'Vitalício (Indeterminado)' : (c.endDate ? formatDateBR(c.endDate) : '-')}
+                </span>
+              </div>
+            </div>
+
+            <!-- Contato / Responsável -->
+            ${(c.contactName || c.contactPhone || c.contactEmail || c.extraInfo) ? `
+              <div class="contract-contact-box">
+                ${c.contactName ? `<div><strong style="color:#6ee7b7;">👤 Responsável:</strong> <span style="color:var(--text-white);">${escapeHtml(c.contactName)}</span></div>` : ''}
+                ${c.contactPhone ? `
+                  <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                    <strong style="color:#6ee7b7;">📞 Telefone:</strong>
+                    <span style="color:var(--text-white);">${escapeHtml(c.contactPhone)}</span>
+                    <button type="button" class="btn-copy-mini" title="Copiar telefone" onclick="app.copyToClipboard('${escapeHtml(c.contactPhone)}', 'Telefone copiado!')">📋</button>
+                    ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" style="font-size:0.72rem; color:#34d399; font-weight:700; text-decoration:none; background:rgba(16,185,129,0.16); padding:0.12rem 0.45rem; border-radius:6px;">💬 WhatsApp</a>` : ''}
+                  </div>
+                ` : ''}
+                ${c.contactEmail ? `<div><strong style="color:#6ee7b7;">✉️ E-mail:</strong> <span style="color:var(--text-primary);">${escapeHtml(c.contactEmail)}</span></div>` : ''}
+                ${c.extraInfo ? `<div><strong style="color:#93c5fd;">ℹ️ Dados Importantes:</strong> <span style="color:var(--text-primary);">${escapeHtml(c.extraInfo)}</span></div>` : ''}
+              </div>
+            ` : ''}
+
+            <!-- Anexos -->
+            ${atts.length > 0 ? `
+              <div>
+                <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:0.35rem;">📎 Anexos (${atts.length})</div>
+                <div class="contract-attachments-row">
+                  ${atts.map(att => {
+                    const isImg = (att.type || '').startsWith('image/') || (att.dataUrl || '').startsWith('data:image/');
+                    return `
+                      <button type="button" class="contract-attach-pill" title="Abrir ou baixar ${escapeHtml(att.name)}" onclick="app.previewContractAttachment('${c.id}', '${att.id}')">
+                        <span>${isImg ? '🖼️' : '📄'}</span>
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:170px;">${escapeHtml(att.name)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Observações -->
+            ${c.notes ? `
+              <div class="contract-notes-box">
+                <strong style="color:var(--text-secondary);">📝 Obs:</strong> ${escapeHtml(c.notes)}
+              </div>
+            ` : ''}
+
+            <!-- Rodapé de Ações -->
+            <div class="contract-card-footer">
+              <div>
+                ${!isClosed ? `
+                  <button type="button" class="btn-task-conclude" onclick="app.encerrarContrato('${c.id}')">
+                    ✓ Encerrar
+                  </button>
+                ` : `
+                  <button type="button" class="btn-header" style="padding:0.32rem 0.7rem; font-size:0.74rem;" onclick="app.reativarContrato('${c.id}')">
+                    ↩ Reativar
+                  </button>
+                `}
+              </div>
+              <div style="display:flex; gap:0.4rem;">
+                <button type="button" class="btn-table-icon" title="Editar Contrato / Anexos" onclick="app.openModalEditarContrato('${c.id}')">
+                  ✏️
+                </button>
+                <button type="button" class="btn-table-icon delete" title="Excluir Contrato" onclick="app.excluirContrato('${c.id}')">
+                  🗑️
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
     }
 
     html += `</div>`;

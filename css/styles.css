@@ -5932,3 +5932,182 @@ select:focus {
     border-top: 1px solid var(--border-subtle);
   }
 }
+
+/* ==========================================================================
+   MÓDULO GESTÃO DE CONTRATOS
+   ========================================================================== */
+.contract-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1rem;
+}
+
+.contract-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 1.1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: all 0.18s ease;
+}
+
+.contract-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-elevated);
+}
+
+.contract-card.expired {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(127, 29, 29, 0.16));
+  border: 2px solid rgba(239, 68, 68, 0.85);
+  border-top: 5px solid #ef4444;
+  box-shadow: 0 4px 20px rgba(239, 68, 68, 0.22);
+}
+
+.contract-card.expiring {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(146, 64, 14, 0.14));
+  border: 2px solid rgba(251, 191, 36, 0.8);
+  border-top: 5px solid #f59e0b;
+  box-shadow: 0 4px 20px rgba(245, 158, 11, 0.18);
+}
+
+.contract-card.lifetime {
+  border-top: 4px solid #8b5cf6;
+}
+
+.contract-card.closed {
+  opacity: 0.75;
+  border-top: 4px solid #10b981;
+}
+
+.contract-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.contract-card-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-white);
+  line-height: 1.25;
+}
+
+.contract-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.contract-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.contract-info-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.contract-info-val {
+  color: var(--text-primary);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.contract-contact-box {
+  background: rgba(16, 185, 129, 0.06);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.contract-attachments-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.contract-attach-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+  transition: all 0.15s ease;
+}
+
+.contract-attach-pill:hover {
+  background: rgba(59, 130, 246, 0.28);
+  color: #ffffff;
+}
+
+.contract-attachments-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.contract-attach-edit-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+}
+
+.contract-notes-box {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.025);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.contract-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: auto;
+}
+
+@media (max-width: 640px) {
+  .contract-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .contract-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
