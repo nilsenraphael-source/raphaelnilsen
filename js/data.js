@@ -439,6 +439,9 @@ const INITIAL_DATABASE = {
   // 9.3 Arquivo de Certificados de Cursos
   certificates: [],
 
+  // 9.4 Arquivo de Notas Fiscais (Produto + Anexo)
+  invoices: [],
+
   // 10. Grupos e Opções Personalizáveis do Sistema
   systemGroups: {
     taskCategories: [
@@ -619,6 +622,9 @@ function normalizeSystemGroupsData(merged) {
   }
   if (!Array.isArray(merged.certificates)) {
     merged.certificates = [];
+  }
+  if (!Array.isArray(merged.invoices)) {
+    merged.invoices = [];
   }
 
   // Garante que todas as despesas fixas em todos os meses/anos tenham IDs únicos como string e status válido
@@ -3390,6 +3396,40 @@ class DataStore {
   deleteCertificate(id) {
     if (!Array.isArray(this.data.certificates)) return;
     this.data.certificates = this.data.certificates.filter(c => c.id !== id);
+    this.save();
+  }
+
+  // --- NOTAS FISCAIS (PRODUTO + ANEXO) ---
+  getInvoices() {
+    if (!Array.isArray(this.data.invoices)) this.data.invoices = [];
+    return this.data.invoices;
+  }
+
+  addInvoice(inv) {
+    if (!Array.isArray(this.data.invoices)) this.data.invoices = [];
+    const newInv = {
+      id: 'nf_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      product: String(inv.product || '').trim(),
+      attachments: Array.isArray(inv.attachments) ? inv.attachments : [],
+      createdAt: new Date().toISOString()
+    };
+    this.data.invoices.unshift(newInv);
+    this.save();
+    return newInv;
+  }
+
+  updateInvoice(id, updates) {
+    const list = this.getInvoices();
+    const idx = list.findIndex(i => i.id === id);
+    if (idx === -1) return null;
+    list[idx] = { ...list[idx], ...updates };
+    this.save();
+    return list[idx];
+  }
+
+  deleteInvoice(id) {
+    if (!Array.isArray(this.data.invoices)) return;
+    this.data.invoices = this.data.invoices.filter(i => i.id !== id);
     this.save();
   }
 

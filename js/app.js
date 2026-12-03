@@ -122,6 +122,8 @@ const app = {
   certificadosFilterArea: 'todas',
   certificadosSearch: '',
   currentCertAttachments: [],
+  notasFiscaisSearch: '',
+  currentNfAttachments: [],
 
   init() {
     this.preconfigureAllDateFields();
@@ -521,7 +523,7 @@ const app = {
       cartoes: 'Cartão de Crédito e Compras Parceladas',
       senhas: 'Cofre de Senhas Protegido',
       tarefas: 'Tarefas & Pendências',
-      contratos: 'Contratos & Certificados',
+      contratos: 'Contratos, Certificados & Notas Fiscais',
       sonhos: 'Sonhos & Metas',
       bombeiro: 'Bombeiro Comunitário (Ressarcimentos)',
       jotur: 'Controle de Troco Jotur',
@@ -9592,6 +9594,35 @@ const app = {
       });
     }
 
+    // Formulário Nova / Editar Nota Fiscal
+    const formNotaFiscal = document.getElementById('formNotaFiscal');
+    if (formNotaFiscal) {
+      formNotaFiscal.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('nf_id')?.value;
+        const product = (document.getElementById('nf_product')?.value || '').trim();
+        const attachments = Array.isArray(this.currentNfAttachments) ? [...this.currentNfAttachments] : [];
+
+        if (!product) {
+          this.showToast('Informe o nome do produto.', 'warning');
+          return;
+        }
+
+        if (id) {
+          store.updateInvoice(id, { product, attachments });
+          this.showToast('✅ Nota fiscal atualizada com sucesso!', 'success');
+        } else {
+          store.addInvoice({ product, attachments });
+          this.showToast('🧾 Nota fiscal arquivada com sucesso!', 'success');
+        }
+
+        this.currentNfAttachments = [];
+        this.closeModal('modalNotaFiscal');
+        formNotaFiscal.reset();
+        this.renderContratos();
+      });
+    }
+
     // Formulário Configuração Supabase
     const formSupabase = document.getElementById('formConfigSupabase');
     if (formSupabase) {
@@ -11717,12 +11748,252 @@ const app = {
     return html;
   },
 
+  setNotasFiscaisSearch(val) {
+    this.notasFiscaisSearch = val;
+    this.renderContratos();
+  },
+
+  async handleNfFilesSelected(inputEl) {
+    const files = Array.from(inputEl?.files || []);
+    if (files.length === 0) return;
+    if (!Array.isArray(this.currentNfAttachments)) this.currentNfAttachments = [];
+
+    let added = 0;
+    for (const file of files) {
+      if (file.size > 6 * 1024 * 1024) {
+        this.showToast(`⚠️ "${file.name}" excede 6 MB. Envie um arquivo menor.`, 'warning');
+        continue;
+      }
+      try {
+        const isImg = (file.type || '').startsWith('image/');
+        const dataUrl = isImg
+          ? await this.compressImageToDataUrl(file, 1400, 0.82)
+          : await this.readFileAsDataUrl(file);
+        this.currentNfAttachments.push({
+          id: 'nfatt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          name: file.name,
+          type: file.type || (isImg ? 'image/jpeg' : 'application/octet-stream'),
+          size: file.size,
+          dataUrl,
+          addedAt: new Date().toISOString()
+        });
+        added++;
+      } catch (err) {
+        console.error('Erro ao anexar nota fiscal:', err);
+        this.showToast(`Erro ao ler "${file.name}".`, 'warning');
+      }
+    }
+
+    if (inputEl) inputEl.value = '';
+    this.renderNfAttachmentsEditor();
+    if (added > 0) {
+      this.showToast(`📎 ${added} ${added === 1 ? 'nota anexada' : 'notas anexadas'}!`, 'success');
+    }
+  },
+
+  renderNfAttachmentsEditor() {
+    const listEl = document.getElementById('nf_attachments_list');
+    if (!listEl) return;
+    const atts = this.currentNfAttachments || [];
+    if (atts.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted); padding:0.25rem 0;">Nenhuma nota fiscal anexada ainda.</div>`;
+      return;
+    }
+    listEl.innerHTML = atts.map((att, idx) => {
+      const isImg = (att.type || '').startsWith('image/');
+      const sizeKb = Math.max(1, Math.round((att.size || 0) / 1024));
+      return `
+        <div class="contract-attach-edit-item">
+          <div style="display:flex; align-items:center; gap:0.55rem; min-width:0;">
+            ${isImg && att.dataUrl ? `<img src="${att.dataUrl}" alt="" style="width:32px; height:32px; object-fit:cover; border-radius:6px; border:1px solid var(--border-subtle); flex-shrink:0;">` : `<span style="font-size:1.1rem;">📄</span>`}
+            <div style="min-width:0;">
+              <div style="color:var(--text-white); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px;">${escapeHtml(att.name)}</div>
+              <div style="font-size:0.7rem; color:var(--text-muted);">${sizeKb} KB</div>
+            </div>
+          </div>
+          <button type="button" class="btn-table-icon delete" title="Remover anexo" onclick="app.removeNfAttachment(${idx})">✕</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  removeNfAttachment(idx) {
+    if (!Array.isArray(this.currentNfAttachments)) return;
+    this.currentNfAttachments.splice(idx, 1);
+    this.renderNfAttachmentsEditor();
+  },
+
+  previewNfAttachment(nfId, attId) {
+    const inv = store.getInvoices().find(i => i.id === nfId);
+    if (!inv) return;
+    const att = (inv.attachments || []).find(a => a.id === attId);
+    if (!att || !att.dataUrl) {
+      this.showToast('Anexo não encontrado.', 'warning');
+      return;
+    }
+    const titleEl = document.getElementById('previewAnexoTitle');
+    const bodyEl = document.getElementById('previewAnexoBody');
+    const dlEl = document.getElementById('previewAnexoDownload');
+
+    if (titleEl) titleEl.textContent = `🧾 ${inv.product} — ${att.name}`;
+    if (dlEl) {
+      dlEl.href = att.dataUrl;
+      dlEl.setAttribute('download', att.name || 'nota-fiscal');
+    }
+
+    const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
+    const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
+
+    if (bodyEl) {
+      if (isImg) {
+        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
+      } else if (isPdf) {
+        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
+      } else {
+        bodyEl.innerHTML = `
+          <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
+            <div style="font-size:3rem; margin-bottom:0.75rem;">🧾</div>
+            <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
+            <p style="font-size:0.85rem; color:var(--text-muted);">Clique em <strong>Baixar Arquivo</strong> para abrir esta nota fiscal.</p>
+          </div>
+        `;
+      }
+    }
+    this.openModal('modalPreviewAnexo');
+  },
+
+  openModalNovaNotaFiscal() {
+    const form = document.getElementById('formNotaFiscal');
+    if (form) form.reset();
+    document.getElementById('nf_id').value = '';
+    document.getElementById('modalNotaFiscalTitulo').textContent = '🧾 Cadastrar Nota Fiscal';
+    this.currentNfAttachments = [];
+    this.renderNfAttachmentsEditor();
+    this.openModal('modalNotaFiscal');
+  },
+
+  openModalEditarNotaFiscal(id) {
+    const inv = store.getInvoices().find(i => i.id === id);
+    if (!inv) return;
+    document.getElementById('nf_id').value = inv.id;
+    document.getElementById('modalNotaFiscalTitulo').textContent = '✏️ Editar Nota Fiscal';
+    document.getElementById('nf_product').value = inv.product || '';
+    this.currentNfAttachments = Array.isArray(inv.attachments) ? JSON.parse(JSON.stringify(inv.attachments)) : [];
+    this.renderNfAttachmentsEditor();
+    this.openModal('modalNotaFiscal');
+  },
+
+  excluirNotaFiscal(id) {
+    if (confirm('Deseja excluir esta nota fiscal e seus anexos permanentemente?')) {
+      store.deleteInvoice(id);
+      this.renderContratos();
+      this.showToast('Nota fiscal removida.', 'info');
+    }
+  },
+
+  renderNotasFiscaisHtml() {
+    const allInvoices = store.getInvoices();
+    let filtered = allInvoices;
+    const q = (this.notasFiscaisSearch || '').toLowerCase().trim();
+    if (q) {
+      filtered = filtered.filter(i => (i.product || '').toLowerCase().includes(q));
+    }
+
+    let html = `
+      <div class="card" style="margin-bottom: 1.25rem;">
+        <div class="card-header" style="flex-wrap:wrap; gap:0.85rem;">
+          <div class="card-title-group">
+            <div class="card-icon" style="background:rgba(245, 158, 11, 0.18); color:#fcd34d;">🧾</div>
+            <div>
+              <h3 class="card-title">Arquivo de Notas Fiscais</h3>
+              <span class="card-subtitle">Guarde rapidamente o nome do produto e a foto ou PDF da nota fiscal para garantias e consultas.</span>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" style="width:auto; padding:0 1.2rem; height:40px; background:linear-gradient(135deg, #f59e0b, #d97706);" onclick="app.openModalNovaNotaFiscal()">
+            + Nova Nota Fiscal
+          </button>
+        </div>
+
+        <div class="tasks-toolbar" style="justify-content:space-between;">
+          <span style="font-size:0.85rem; color:var(--text-muted); font-weight:600;">
+            Total arquivado: <strong style="color:#fcd34d;">${allInvoices.length}</strong> ${allInvoices.length === 1 ? 'nota fiscal' : 'notas fiscais'}
+          </span>
+          <div style="min-width:240px; flex:0 1 340px;">
+            <input type="text" class="form-input" style="height:38px; font-size:0.84rem;" placeholder="🔍 Buscar produto..." value="${escapeHtml(this.notasFiscaisSearch || '')}" oninput="app.setNotasFiscaisSearch(this.value)">
+          </div>
+        </div>
+    `;
+
+    if (filtered.length === 0) {
+      html += `
+        <div style="text-align:center; padding:3rem 1rem; border:1px dashed var(--border-strong); border-radius:var(--radius-lg); color:var(--text-muted); margin-top:1rem;">
+          <div style="font-size:2.4rem; margin-bottom:0.5rem;">🧾</div>
+          <h4 style="color:var(--text-white); margin-bottom:0.35rem;">Nenhuma nota fiscal cadastrada ainda</h4>
+          <p style="font-size:0.85rem; margin-bottom:1.1rem;">Informe o produto e anexe a foto ou PDF da nota fiscal.</p>
+          <button type="button" class="btn-primary" style="width:auto; padding:0.55rem 1.25rem; background:linear-gradient(135deg, #f59e0b, #d97706);" onclick="app.openModalNovaNotaFiscal()">
+            + Cadastrar Primeira Nota Fiscal
+          </button>
+        </div>
+      `;
+    } else {
+      html += `<div class="contract-cards-grid" style="margin-top:1rem;">`;
+      filtered.forEach(inv => {
+        const atts = Array.isArray(inv.attachments) ? inv.attachments : [];
+        const savedDate = inv.createdAt ? formatDateBR(inv.createdAt.split('T')[0]) : '';
+        html += `
+          <div class="contract-card" style="border-top:4px solid #f59e0b;">
+            <div class="contract-card-top">
+              <div style="min-width:0;">
+                <div class="contract-card-title">🧾 ${escapeHtml(inv.product)}</div>
+                ${savedDate ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">Arquivada em ${savedDate}</div>` : ''}
+              </div>
+            </div>
+
+            ${atts.length > 0 ? `
+              <div>
+                <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:0.35rem;">📎 Nota Fiscal Anexada (${atts.length})</div>
+                <div class="contract-attachments-row">
+                  ${atts.map(att => {
+                    const isImg = (att.type || '').startsWith('image/') || (att.dataUrl || '').startsWith('data:image/');
+                    return `
+                      <button type="button" class="contract-attach-pill" title="Abrir ou baixar ${escapeHtml(att.name)}" onclick="app.previewNfAttachment('${inv.id}', '${att.id}')">
+                        <span>${isImg ? '🖼️' : '📄'}</span>
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:170px;">${escapeHtml(att.name)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : `<div style="font-size:0.8rem; color:var(--text-muted);">Nenhum arquivo anexado.</div>`}
+
+            <div class="contract-card-footer">
+              <span style="font-size:0.74rem; color:#fcd34d; font-weight:700;">✅ Arquivada</span>
+              <div style="display:flex; gap:0.4rem;">
+                <button type="button" class="btn-table-icon" title="Editar Nota Fiscal" onclick="app.openModalEditarNotaFiscal('${inv.id}')">
+                  ✏️
+                </button>
+                <button type="button" class="btn-table-icon delete" title="Excluir Nota Fiscal" onclick="app.excluirNotaFiscal('${inv.id}')">
+                  🗑️
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    html += `</div>`;
+    return html;
+  },
+
   renderContratos() {
     const container = document.getElementById('contratosContainer');
     if (!container) return;
 
     const allContractsCount = store.getContracts().length;
     const allCertsCount = store.getCertificates().length;
+    const allInvoicesCount = store.getInvoices().length;
     const activeSub = this.contratosSubtab || 'contratos';
 
     const subtabsHtml = `
@@ -11735,11 +12006,20 @@ const app = {
           <span>🎓 Certificados de Cursos</span>
           <span class="senhas-tab-count">${allCertsCount}</span>
         </button>
+        <button type="button" class="senhas-subtab-btn ${activeSub === 'notas_fiscais' ? 'active' : ''}" onclick="app.setContratosSubtab('notas_fiscais')">
+          <span>🧾 Notas Fiscais</span>
+          <span class="senhas-tab-count">${allInvoicesCount}</span>
+        </button>
       </div>
     `;
 
     if (activeSub === 'certificados') {
       container.innerHTML = subtabsHtml + this.renderCertificadosHtml();
+      return;
+    }
+
+    if (activeSub === 'notas_fiscais') {
+      container.innerHTML = subtabsHtml + this.renderNotasFiscaisHtml();
       return;
     }
 

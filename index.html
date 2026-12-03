@@ -3795,6 +3795,43 @@
     </div>
   </div>
 
+  <!-- Modal: Nova / Editar Nota Fiscal -->
+  <div id="modalNotaFiscal" class="modal-overlay">
+    <div class="modal-dialog" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalNotaFiscalTitulo">🧾 Cadastrar Nota Fiscal</h3>
+        <button class="btn-close-modal" onclick="app.closeModal('modalNotaFiscal')">✕</button>
+      </div>
+      <form id="formNotaFiscal">
+        <input type="hidden" id="nf_id">
+        <div class="modal-body" style="max-height: 75vh; overflow-y: auto;">
+          <div class="form-group">
+            <label class="form-label">Produto *</label>
+            <input type="text" id="nf_product" class="form-input" required placeholder="Ex: TV Samsung 55, Geladeira, Notebook, Pneus...">
+          </div>
+
+          <div style="background:rgba(245, 158, 11, 0.06); border:1px dashed rgba(245, 158, 11, 0.45); border-radius:10px; padding:0.9rem 1rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.6rem;">
+              <div>
+                <div style="font-size:0.84rem; font-weight:800; color:#fcd34d;">📎 Anexar Nota Fiscal (Foto ou PDF)</div>
+                <div style="font-size:0.74rem; color:var(--text-muted);">Aceita fotos (JPG, PNG), PDFs ou XML.</div>
+              </div>
+              <label for="nf_files" class="btn-header" style="cursor:pointer; border-color:rgba(245,158,11,0.5); color:#fcd34d;">
+                + Selecionar Nota Fiscal
+              </label>
+              <input type="file" id="nf_files" multiple accept="image/*,.pdf,.xml" style="display:none;" onchange="app.handleNfFilesSelected(this)">
+            </div>
+            <div id="nf_attachments_list" class="contract-attachments-editor"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-header" onclick="app.closeModal('modalNotaFiscal')">Cancelar</button>
+          <button type="submit" class="btn-primary" style="width:auto; padding:0 1.5rem;">💾 Salvar Nota Fiscal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Criar / Editar Banco ou Conta (Configurações) -->
   <div id="modalConfigBanco" class="modal-overlay">
     <div class="modal-dialog" style="max-width: 500px;">
@@ -3898,8 +3935,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261203_v42"></script>
-  <script src="js/supabase.js?v=20261203_v42"></script>
-  <script src="js/app.js?v=20261203_v42"></script>
+  <script src="js/data.js?v=20261203_v43"></script>
+  <script src="js/supabase.js?v=20261203_v43"></script>
+  <script src="js/app.js?v=20261203_v43"></script>
 </body>
 </html>
