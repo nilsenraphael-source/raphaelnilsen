@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- Estilos Executivos -->
-  <link rel="stylesheet" href="css/styles.css?v=20261022b3">
+  <link rel="stylesheet" href="css/styles.css?v=20261203_v34">
 
   <!-- Chart.js para Gráficos Interativos de Investimentos -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -132,6 +132,16 @@
         </div>
 
         <div class="sidebar-label">Planejamento & Cofre</div>
+
+        <div class="nav-item" data-tab="tarefas">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          </span>
+          <span style="display:flex; align-items:center; justify-content:space-between; flex:1; gap:0.4rem;">
+            <span>Tarefas</span>
+            <span id="sidebarTarefasBadge" class="sidebar-task-badge" style="display:none;">0</span>
+          </span>
+        </div>
 
         <div class="nav-item" data-tab="sonhos">
           <span class="nav-icon">
@@ -1789,6 +1799,13 @@
              ====================================================================== -->
         <section id="view-configuracoes" class="page-view">
           <div id="configuracoesContainer"></div>
+        </section>
+
+        <!-- ======================================================================
+             VIEW 11: TAREFAS & PENDÊNCIAS (CATEGORIAS, PRAZOS E ENCERRAMENTO)
+             ====================================================================== -->
+        <section id="view-tarefas" class="page-view">
+          <div id="tarefasContainer"></div>
         </section>
 
       </div>
@@ -3478,6 +3495,85 @@
   <!-- Datalists Globais populados dinamicamente pelo Banco de Dados -->
   <datalist id="fontes_renda_sugestoes"></datalist>
   <datalist id="categorias_despesa_sugestoes"></datalist>
+  <datalist id="categorias_tarefa_sugestoes"></datalist>
+
+  <!-- Modal: Nova / Editar Tarefa -->
+  <div id="modalTarefa" class="modal-overlay">
+    <div class="modal-dialog" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTarefaTitulo">✅ Nova Tarefa</h3>
+        <button class="btn-close-modal" onclick="app.closeModal('modalTarefa')">✕</button>
+      </div>
+      <form id="formTarefa">
+        <input type="hidden" id="task_id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Tarefa / O que precisa ser feito? *</label>
+            <input type="text" id="task_title" class="form-input" required placeholder="Ex: Pagar IPVA, Revisão da moto, Enviar documentos...">
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Categoria *</label>
+              <select id="task_category" class="form-input" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Data Prevista para Conclusão *</label>
+              <input type="date" id="task_due_date" class="form-input" required>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Prioridade</label>
+              <select id="task_priority" class="form-input">
+                <option value="Normal">🔵 Normal</option>
+                <option value="Alta">🔴 Alta</option>
+                <option value="Baixa">⚪ Baixa</option>
+              </select>
+            </div>
+            <div class="form-group" style="display:flex; align-items:flex-end;">
+              <button type="button" class="btn-header" style="width:100%; justify-content:center; height:42px;" onclick="app.openModalCategoriasTarefa()">
+                🏷️ Gerenciar Categorias
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Observações / Detalhes (Opcional)</label>
+            <textarea id="task_notes" class="form-input" rows="3" style="height:auto; padding:0.75rem;" placeholder="Anotações adicionais, telefones, links ou passos..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-header" onclick="app.closeModal('modalTarefa')">Cancelar</button>
+          <button type="submit" class="btn-primary" style="width:auto; padding:0 1.5rem;">💾 Salvar Tarefa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Gerenciar Categorias de Tarefas -->
+  <div id="modalCategoriasTarefa" class="modal-overlay">
+    <div class="modal-dialog" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3 class="modal-title">🏷️ Categorias de Tarefas</h3>
+        <button class="btn-close-modal" onclick="app.closeModal('modalCategoriasTarefa')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:1rem;">
+          Defina as categorias usadas para organizar e separar suas tarefas.
+        </p>
+        <div style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+          <input type="text" id="new_task_category_input" class="form-input" placeholder="Nome da nova categoria (ex: Saúde, Carro, Família)..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addTaskCategoryFromModal();}">
+          <button type="button" class="btn-primary" style="width:auto; padding:0 1.1rem; flex-shrink:0;" onclick="app.addTaskCategoryFromModal()">+ Adicionar</button>
+        </div>
+        <div id="taskCategoriesModalList" class="cfg-tags-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" style="width:auto; padding:0 1.5rem;" onclick="app.closeModal('modalCategoriasTarefa')">Concluir</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Criar / Editar Banco ou Conta (Configurações) -->
   <div id="modalConfigBanco" class="modal-overlay">
@@ -3582,8 +3678,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261201_v33"></script>
-  <script src="js/supabase.js?v=20261201_v33"></script>
-  <script src="js/app.js?v=20261201_v33"></script>
+  <script src="js/data.js?v=20261203_v38"></script>
+  <script src="js/supabase.js?v=20261203_v38"></script>
+  <script src="js/app.js?v=20261203_v38"></script>
 </body>
 </html>
