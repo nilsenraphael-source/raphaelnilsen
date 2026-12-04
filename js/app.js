@@ -118,6 +118,7 @@ const app = {
   contratosFilterTopic: 'todos',
   contratosSearch: '',
   currentContractAttachments: [],
+  currentContractPrevValues: [],
   contratosSubtab: 'contratos',
   certificadosFilterArea: 'todas',
   certificadosSearch: '',
@@ -9518,6 +9519,7 @@ const app = {
           title: (document.getElementById('ct_title')?.value || '').trim(),
           contractNumber: '',
           value: parseMoney(document.getElementById('ct_value')?.value || ''),
+          previousValues: Array.isArray(this.currentContractPrevValues) ? [...this.currentContractPrevValues] : [],
           periodicity: '',
           startDate,
           endDate,
@@ -9548,6 +9550,7 @@ const app = {
         }
 
         this.currentContractAttachments = [];
+        this.currentContractPrevValues = [];
         this.closeModal('modalContrato');
         formContrato.reset();
         this.populateSystemSelects();
@@ -10413,12 +10416,6 @@ const app = {
     });
     this.populateSystemSelects();
     this.renderConfiguracoes();
-    this.showToast(`✅ Aba "${newName.trim()}" atualizada e salva!`, 'success');
-  },
-
-  deleteConfigPasswordTab(tabId, tabName) {
-    if (confirm(`Deseja remover a aba "${tabName}" do Cofre de Senhas?`)) {
-      store.deletePasswordTab(tabId);
       this.populateSystemSelects();
       this.renderConfiguracoes();
       this.showToast(`Aba "${tabName}" removida.`, 'info');
@@ -11306,6 +11303,55 @@ const app = {
     this.renderContratos();
   },
 
+  addContractPrevValue() {
+    const yEl = document.getElementById('ct_prev_year');
+    const vEl = document.getElementById('ct_prev_val');
+    const year = String(yEl?.value || '').trim();
+    const val = parseMoney(vEl?.value || '');
+    if (!year || year.length !== 4) {
+      this.showToast('Informe um ano válido (ex: 2025).', 'warning');
+      return;
+    }
+    if (val <= 0) {
+      this.showToast('Informe o valor pago naquele ano.', 'warning');
+      return;
+    }
+    if (!Array.isArray(this.currentContractPrevValues)) this.currentContractPrevValues = [];
+    const existingIdx = this.currentContractPrevValues.findIndex(item => String(item.year) === year);
+    if (existingIdx !== -1) {
+      this.currentContractPrevValues[existingIdx].value = val;
+    } else {
+      this.currentContractPrevValues.push({ year, value: val });
+    }
+    this.currentContractPrevValues.sort((a, b) => Number(b.year) - Number(a.year));
+    if (vEl) vEl.value = '';
+    if (yEl) yEl.value = String(Number(year) - 1);
+    this.renderContractPrevValuesEditor();
+  },
+
+  removeContractPrevValue(idx) {
+    if (!Array.isArray(this.currentContractPrevValues)) return;
+    this.currentContractPrevValues.splice(idx, 1);
+    this.renderContractPrevValuesEditor();
+  },
+
+  renderContractPrevValuesEditor() {
+    const listEl = document.getElementById('ct_prev_values_list');
+    if (!listEl) return;
+    const list = this.currentContractPrevValues || [];
+    if (list.length === 0) {
+      listEl.innerHTML = `<span style="font-size:0.76rem; color:var(--text-muted);">Nenhum valor de ano anterior registrado ainda.</span>`;
+      return;
+    }
+    listEl.innerHTML = list.map((item, idx) => `
+      <span class="cfg-tag-item" style="border-color:rgba(245,158,11,0.4); background:rgba(245,158,11,0.12); padding:0.28rem 0.6rem;">
+        <strong style="color:#fcd34d;">${escapeHtml(item.year)}:</strong>
+        <span style="color:#ffffff;">${formatBRL(item.value)}</span>
+        <button type="button" class="cfg-tag-btn danger" title="Remover ano" onclick="app.removeContractPrevValue(${idx})">✕</button>
+      </span>
+    `).join('');
+  },
+
   openModalNovoContrato() {
     const form = document.getElementById('formContrato');
     if (form) form.reset();
@@ -11314,6 +11360,10 @@ const app = {
     document.getElementById('ct_start_date').value = this.getTodayISO();
     document.getElementById('ct_is_lifetime').checked = false;
     this.toggleContractLifetimeField();
+    const prevY = document.getElementById('ct_prev_year');
+    if (prevY) prevY.value = String(new Date().getFullYear() - 1);
+    this.currentContractPrevValues = [];
+    this.renderContractPrevValuesEditor();
     this.currentContractAttachments = [];
     this.renderContractAttachmentsEditor();
     this.openModal('modalContrato');
@@ -11335,6 +11385,10 @@ const app = {
     document.getElementById('ct_contact_email').value = c.contactEmail || '';
     document.getElementById('ct_extra_info').value = c.extraInfo || '';
     document.getElementById('ct_notes').value = c.notes || '';
+    const prevY = document.getElementById('ct_prev_year');
+    if (prevY) prevY.value = String(new Date().getFullYear() - 1);
+    this.currentContractPrevValues = Array.isArray(c.previousValues) ? JSON.parse(JSON.stringify(c.previousValues)) : [];
+    this.renderContractPrevValuesEditor();
     this.currentContractAttachments = Array.isArray(c.attachments) ? JSON.parse(JSON.stringify(c.attachments)) : [];
     this.renderContractAttachmentsEditor();
     this.openModal('modalContrato');
@@ -12174,6 +12228,37 @@ const app = {
                 </span>
               </div>
             </div>
+
+            <!-- Histórico de Valores (Anos Anteriores - Comparação) -->
+            ${Array.isArray(c.previousValues) && c.previousValues.length > 0 ? (() => {
+              const sortedPrev = [...c.previousValues].sort((a, b) => Number(b.year) - Number(a.year));
+              const lastPrev = sortedPrev[0];
+              let diffBadge = '';
+              if (c.value > 0 && lastPrev && Number(lastPrev.value) > 0) {
+                const pct = ((c.value - Number(lastPrev.value)) / Number(lastPrev.value)) * 100;
+                const diffVal = c.value - Number(lastPrev.value);
+                const isUp = pct > 0.01;
+                const isDown = pct < -0.01;
+                const color = isUp ? '#f87171' : (isDown ? '#34d399' : '#94a3b8');
+                const sign = isUp ? '+' : '';
+                diffBadge = `<span style="font-size:0.72rem; font-weight:800; color:${color}; margin-left:auto;">${isUp ? '📈' : (isDown ? '📉' : '➖')} ${sign}${pct.toFixed(1)}% (${sign}${formatBRL(diffVal)} vs ${escapeHtml(lastPrev.year)})</span>`;
+              }
+              return `
+                <div style="background:rgba(245, 158, 11, 0.07); border:1px solid rgba(245, 158, 11, 0.25); border-radius:8px; padding:0.55rem 0.75rem;">
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.4rem;">
+                    <span style="font-size:0.7rem; font-weight:800; color:#fcd34d; text-transform:uppercase;">📊 Valores Anos Anteriores</span>
+                    ${diffBadge}
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+                    ${sortedPrev.map(pv => `
+                      <span style="font-size:0.76rem; background:rgba(0,0,0,0.28); border:1px solid rgba(245,158,11,0.3); border-radius:6px; padding:0.18rem 0.55rem; color:#e2e8f0;">
+                        <strong style="color:#fcd34d;">${escapeHtml(pv.year)}:</strong> ${formatBRL(pv.value)}
+                      </span>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            })() : ''}
 
             <!-- Contato / Responsável -->
             ${(c.contactName || c.contactPhone || c.contactEmail || c.extraInfo) ? `

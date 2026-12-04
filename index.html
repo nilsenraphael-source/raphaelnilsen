@@ -3628,10 +3628,24 @@
             </div>
           </div>
 
-          <!-- Valor (Opcional) -->
+          <!-- Valor Atual e Histórico de Anos Anteriores -->
           <div class="form-group">
-            <label class="form-label">Valor (R$) (Opcional)</label>
+            <label class="form-label">Valor Atual (R$) (Opcional)</label>
             <input type="text" id="ct_value" class="form-input" placeholder="Ex: 1.500,00">
+          </div>
+
+          <div style="background:rgba(245, 158, 11, 0.05); border:1px solid rgba(245, 158, 11, 0.25); border-radius:10px; padding:0.85rem 1rem; margin-bottom:1rem;">
+            <div style="font-size:0.8rem; font-weight:800; color:#fcd34d; text-transform:uppercase; margin-bottom:0.55rem;">
+              📊 Valores de Anos Anteriores (Comparação & Registro)
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.65rem;">
+              <input type="number" id="ct_prev_year" class="form-input" style="width:105px; flex-shrink:0;" min="2000" max="2099" placeholder="Ano">
+              <input type="text" id="ct_prev_val" class="form-input" style="flex:1; min-width:140px;" placeholder="Valor R$ (Ex: 1.350,00)" onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addContractPrevValue();}">
+              <button type="button" class="btn-header" style="border-color:rgba(245,158,11,0.5); color:#fcd34d; flex-shrink:0;" onclick="app.addContractPrevValue()">
+                + Adicionar Ano
+              </button>
+            </div>
+            <div id="ct_prev_values_list" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
           </div>
 
           <!-- Dados do Responsável / Contato -->
@@ -3935,8 +3949,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261203_v43"></script>
-  <script src="js/supabase.js?v=20261203_v43"></script>
-  <script src="js/app.js?v=20261203_v43"></script>
+  <script src="js/data.js?v=20261204_v44"></script>
+  <script src="js/supabase.js?v=20261204_v44"></script>
+  <script src="js/app.js?v=20261204_v44"></script>
 </body>
 </html>

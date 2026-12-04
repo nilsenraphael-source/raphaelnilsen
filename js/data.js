@@ -3300,6 +3300,7 @@ class DataStore {
       title: String(contract.title || '').trim(),
       contractNumber: String(contract.contractNumber || '').trim(),
       value: Number(contract.value) || 0,
+      previousValues: Array.isArray(contract.previousValues) ? contract.previousValues : [],
       periodicity: contract.periodicity || 'Mensal',
       startDate: String(contract.startDate || '').trim(),
       endDate: contract.isLifetime ? '' : String(contract.endDate || '').trim(),
