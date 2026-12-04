@@ -3445,7 +3445,7 @@ select:focus {
   inset: 0;
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(4px);
-  z-index: 998;
+  z-index: 1100;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-normal);
@@ -3675,11 +3675,24 @@ select:focus {
     overflow-x: hidden;
   }
 
-  /* Sidebar vira gaveta sobreposta */
+  /* Sidebar vira gaveta sobreposta ACIMA da barra inferior mobile */
   .app-sidebar {
-    z-index: 999;
+    z-index: 1110;
     width: 280px;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     box-shadow: 4px 0 25px rgba(0, 0, 0, 0.7);
+  }
+
+  .app-sidebar .sidebar-menu {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 1.5rem;
+  }
+
+  .app-sidebar .sidebar-footer {
+    padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
   }
 
   /* Cabeçalho compacto estilo App com suporte ao Safe Area */
