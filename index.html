@@ -3735,10 +3735,13 @@
         <button class="btn-close-modal" onclick="app.closeModal('modalPreviewAnexo')">✕</button>
       </div>
       <div class="modal-body" id="previewAnexoBody" style="max-height:72vh; overflow:auto; text-align:center;"></div>
-      <div class="modal-footer">
-        <a id="previewAnexoDownload" href="#" download class="btn-primary" style="width:auto; padding:0.55rem 1.35rem; text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
+      <div class="modal-footer" style="flex-wrap:wrap; gap:0.5rem;">
+        <button type="button" id="btnShareAnexo" class="btn-primary" style="width:auto; padding:0.55rem 1.2rem; background:linear-gradient(135deg, #10b981, #059669); display:inline-flex; align-items:center; gap:0.4rem;" onclick="app.shareCurrentAttachment()">
+          📤 Encaminhar / Salvar
+        </button>
+        <button type="button" id="previewAnexoDownload" class="btn-primary" style="width:auto; padding:0.55rem 1.2rem; display:inline-flex; align-items:center; gap:0.4rem;" onclick="app.downloadCurrentAttachment()">
           ⬇️ Baixar Arquivo
-        </a>
+        </button>
         <button type="button" class="btn-header" onclick="app.closeModal('modalPreviewAnexo')">Fechar</button>
       </div>
     </div>
@@ -3949,8 +3952,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261204_v46"></script>
-  <script src="js/supabase.js?v=20261204_v46"></script>
-  <script src="js/app.js?v=20261204_v46"></script>
+  <script src="js/data.js?v=20261204_v48"></script>
+  <script src="js/supabase.js?v=20261204_v48"></script>
+  <script src="js/app.js?v=20261204_v48"></script>
 </body>
 </html>

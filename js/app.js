@@ -11254,44 +11254,133 @@ const app = {
     this.renderContractAttachmentsEditor();
   },
 
-  previewContractAttachment(contractId, attId) {
-    const contract = store.getContracts().find(c => c.id === contractId);
-    if (!contract) return;
-    const att = (contract.attachments || []).find(a => a.id === attId);
+  dataUrlToBlob(dataUrl, fallbackType = 'application/octet-stream') {
+    const parts = String(dataUrl || '').split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = (mimeMatch && mimeMatch[1]) ? mimeMatch[1] : fallbackType;
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new Blob([u8arr], { type: mime });
+  },
+
+  openAttachmentPreviewModal(title, att) {
     if (!att || !att.dataUrl) {
-      this.showToast('Anexo não encontrado.', 'warning');
+      this.showToast('Anexo não encontrado ou sem conteúdo salvo.', 'warning');
       return;
     }
+
+    if (this._activePreviewBlobUrl) {
+      try { URL.revokeObjectURL(this._activePreviewBlobUrl); } catch (e) {}
+      this._activePreviewBlobUrl = null;
+    }
+
+    this._activePreviewAtt = att;
+    const blob = this.dataUrlToBlob(att.dataUrl, att.type || 'application/octet-stream');
+    const blobUrl = blob ? URL.createObjectURL(blob) : att.dataUrl;
+    if (blob) this._activePreviewBlobUrl = blobUrl;
+
     const titleEl = document.getElementById('previewAnexoTitle');
     const bodyEl = document.getElementById('previewAnexoBody');
-    const dlEl = document.getElementById('previewAnexoDownload');
-
-    if (titleEl) titleEl.textContent = `📎 ${att.name}`;
-    if (dlEl) {
-      dlEl.href = att.dataUrl;
-      dlEl.setAttribute('download', att.name || 'anexo');
-    }
+    if (titleEl) titleEl.textContent = title || `📎 ${att.name}`;
 
     const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
     const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
 
     if (bodyEl) {
       if (isImg) {
-        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
+        bodyEl.innerHTML = `<img src="${blobUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
       } else if (isPdf) {
-        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
+        bodyEl.innerHTML = `<iframe src="${blobUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
       } else {
         bodyEl.innerHTML = `
           <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
             <div style="font-size:3rem; margin-bottom:0.75rem;">📄</div>
             <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
-            <p style="font-size:0.85rem; color:var(--text-muted);">Clique no botão <strong>Baixar Arquivo</strong> abaixo para abrir este documento no seu computador ou celular.</p>
+            <p style="font-size:0.85rem; color:var(--text-muted);">Use os botões abaixo para <strong>Encaminhar / Salvar</strong> ou <strong>Baixar Arquivo</strong>.</p>
           </div>
         `;
       }
     }
 
     this.openModal('modalPreviewAnexo');
+  },
+
+  downloadCurrentAttachment() {
+    const att = this._activePreviewAtt;
+    if (!att || !att.dataUrl) {
+      this.showToast('Nenhum arquivo selecionado para baixar.', 'warning');
+      return;
+    }
+    try {
+      const blob = this.dataUrlToBlob(att.dataUrl, att.type || 'application/octet-stream');
+      if (!blob) throw new Error('Falha ao converter arquivo');
+      const url = URL.createObjectURL(blob);
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = att.name || 'arquivo';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      if (isIOS) {
+        // No iPhone/iPad, abrir o blob em nova aba permite salvar direto em "Arquivos" ou "Fotos"
+        setTimeout(() => {
+          window.open(url, '_blank');
+        }, 250);
+      }
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      }, 60000);
+
+      this.showToast('⬇️ Download iniciado!', 'success');
+    } catch (err) {
+      console.error('Erro ao baixar anexo:', err);
+      this.showToast('Não foi possível baixar. Tente usar o botão "Encaminhar / Salvar".', 'warning');
+    }
+  },
+
+  async shareCurrentAttachment() {
+    const att = this._activePreviewAtt;
+    if (!att || !att.dataUrl) {
+      this.showToast('Nenhum arquivo selecionado.', 'warning');
+      return;
+    }
+    try {
+      const blob = this.dataUrlToBlob(att.dataUrl, att.type || 'application/octet-stream');
+      if (!blob) throw new Error('Falha ao preparar arquivo');
+      const file = new File([blob], att.name || 'arquivo', { type: blob.type || 'application/octet-stream' });
+
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          files: [file],
+          title: att.name || 'Arquivo'
+        });
+        return;
+      }
+
+      // Fallback para navegadores desktop que não têm menu nativo de compartilhamento de arquivos
+      this.downloadCurrentAttachment();
+      this.showToast('📥 Arquivo baixado no dispositivo (compartilhamento nativo disponível no celular).', 'info');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // Usuário cancelou o menu de compartilhamento
+      console.error('Erro ao compartilhar anexo:', err);
+      this.downloadCurrentAttachment();
+    }
+  },
+
+  previewContractAttachment(contractId, attId) {
+    const contract = store.getContracts().find(c => c.id === contractId);
+    if (!contract) return;
+    const att = (contract.attachments || []).find(a => a.id === attId);
+    this.openAttachmentPreviewModal(`📎 ${att?.name || 'Anexo'}`, att);
   },
 
   setContratosStatusFilter(status) {
@@ -11594,39 +11683,7 @@ const app = {
     const cert = store.getCertificates().find(c => c.id === certId);
     if (!cert) return;
     const att = (cert.attachments || []).find(a => a.id === attId);
-    if (!att || !att.dataUrl) {
-      this.showToast('Anexo não encontrado.', 'warning');
-      return;
-    }
-    const titleEl = document.getElementById('previewAnexoTitle');
-    const bodyEl = document.getElementById('previewAnexoBody');
-    const dlEl = document.getElementById('previewAnexoDownload');
-
-    if (titleEl) titleEl.textContent = `🎓 ${cert.courseName} — ${att.name}`;
-    if (dlEl) {
-      dlEl.href = att.dataUrl;
-      dlEl.setAttribute('download', att.name || 'certificado');
-    }
-
-    const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
-    const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
-
-    if (bodyEl) {
-      if (isImg) {
-        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
-      } else if (isPdf) {
-        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
-      } else {
-        bodyEl.innerHTML = `
-          <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
-            <div style="font-size:3rem; margin-bottom:0.75rem;">🎓</div>
-            <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
-            <p style="font-size:0.85rem; color:var(--text-muted);">Clique em <strong>Baixar Arquivo</strong> para abrir este certificado.</p>
-          </div>
-        `;
-      }
-    }
-    this.openModal('modalPreviewAnexo');
+    this.openAttachmentPreviewModal(`🎓 ${cert.courseName} — ${att?.name || 'Certificado'}`, att);
   },
 
   openModalNovoCertificado() {
@@ -11887,39 +11944,7 @@ const app = {
     const inv = store.getInvoices().find(i => i.id === nfId);
     if (!inv) return;
     const att = (inv.attachments || []).find(a => a.id === attId);
-    if (!att || !att.dataUrl) {
-      this.showToast('Anexo não encontrado.', 'warning');
-      return;
-    }
-    const titleEl = document.getElementById('previewAnexoTitle');
-    const bodyEl = document.getElementById('previewAnexoBody');
-    const dlEl = document.getElementById('previewAnexoDownload');
-
-    if (titleEl) titleEl.textContent = `🧾 ${inv.product} — ${att.name}`;
-    if (dlEl) {
-      dlEl.href = att.dataUrl;
-      dlEl.setAttribute('download', att.name || 'nota-fiscal');
-    }
-
-    const isImg = (att.type || '').startsWith('image/') || att.dataUrl.startsWith('data:image/');
-    const isPdf = (att.type || '').includes('pdf') || att.dataUrl.startsWith('data:application/pdf');
-
-    if (bodyEl) {
-      if (isImg) {
-        bodyEl.innerHTML = `<img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="max-width:100%; max-height:66vh; border-radius:10px; border:1px solid var(--border-subtle);">`;
-      } else if (isPdf) {
-        bodyEl.innerHTML = `<iframe src="${att.dataUrl}" style="width:100%; height:64vh; border:1px solid var(--border-subtle); border-radius:8px; background:#ffffff;"></iframe>`;
-      } else {
-        bodyEl.innerHTML = `
-          <div style="padding:2.5rem 1rem; color:var(--text-secondary);">
-            <div style="font-size:3rem; margin-bottom:0.75rem;">🧾</div>
-            <div style="font-size:1rem; font-weight:700; color:var(--text-white); margin-bottom:0.4rem;">${escapeHtml(att.name)}</div>
-            <p style="font-size:0.85rem; color:var(--text-muted);">Clique em <strong>Baixar Arquivo</strong> para abrir esta nota fiscal.</p>
-          </div>
-        `;
-      }
-    }
-    this.openModal('modalPreviewAnexo');
+    this.openAttachmentPreviewModal(`🧾 ${inv.product} — ${att?.name || 'Nota Fiscal'}`, att);
   },
 
   openModalNovaNotaFiscal() {
