@@ -912,7 +912,29 @@ class DataStore {
         this._lastLocalMutationAt = Date.now();
         this._hasPendingCloudSync = true;
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      } catch (storageErr) {
+        // Se localStorage atingir o limite de 5 MB (ex.: fotos/PDFs em Contratos/Notas), salva versão leve localmente
+        // mantendo os anexos completos em memória e na nuvem (Supabase)
+        console.warn('localStorage cheio — salvando cache leve local e mantendo anexos completos na nuvem:', storageErr);
+        try {
+          const stripAtts = (arr) => Array.isArray(arr) ? arr.map(item => ({
+            ...item,
+            attachments: Array.isArray(item.attachments) ? item.attachments.map(a => ({ ...a, dataUrl: '' })) : []
+          })) : [];
+          const lightCopy = {
+            ...this.data,
+            contracts: stripAtts(this.data.contracts),
+            certificates: stripAtts(this.data.certificates),
+            invoices: stripAtts(this.data.invoices)
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCopy));
+        } catch (lightErr) {
+          console.error('Erro ao salvar cache leve no localStorage:', lightErr);
+        }
+      }
+
       if (!skipCloudSync && typeof window !== 'undefined' && window.supabaseService && window.supabaseService.isConfigured()) {
         if (typeof app !== 'undefined' && app.setCloudSyncing) {
           app.setCloudSyncing(true);
@@ -927,25 +949,46 @@ class DataStore {
         }, 300);
       }
     } catch (e) {
-      console.error('Erro ao salvar no localStorage', e);
+      console.error('Erro ao salvar dados:', e);
     }
   }
 
-  // Sessão de Login
+  // Sessão de Login (resiliente mesmo se localStorage estiver cheio)
   getSession() {
+    if (this._memorySession) return this._memorySession;
     try {
-      return JSON.parse(localStorage.getItem(SESSION_KEY));
-    } catch (e) {
-      return null;
-    }
+      const fromLocal = localStorage.getItem(SESSION_KEY);
+      if (fromLocal) {
+        this._memorySession = JSON.parse(fromLocal);
+        return this._memorySession;
+      }
+    } catch (e) {}
+    try {
+      const fromSession = sessionStorage.getItem(SESSION_KEY);
+      if (fromSession) {
+        this._memorySession = JSON.parse(fromSession);
+        return this._memorySession;
+      }
+    } catch (e) {}
+    return null;
   }
 
   setSession(user) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    this._memorySession = user;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    } catch (e) {}
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    } catch (e) {
+      console.warn('localStorage sem espaço para sessão, usando sessionStorage/memória.');
+    }
   }
 
   clearSession() {
-    localStorage.removeItem(SESSION_KEY);
+    this._memorySession = null;
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
   }
 
   // --- MÉTODOS DE CÁLCULO E CONSULTA ---
