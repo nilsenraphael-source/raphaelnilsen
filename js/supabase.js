@@ -62,6 +62,8 @@ class SupabaseService {
       await this.syncToRelationalTables(store.data);
 
       store.data.settings.lastSync = nowIso;
+      store._hasPendingCloudSync = false;
+      try { localStorage.removeItem('rf_pending_cloud_sync'); } catch (_) {}
       store.save(true); // salva lastSync sem disparar novo loop
       this.lastError = null;
       if (!silent) console.log('[Cofre Supabase] Sincronização concluída com sucesso às ' + nowIso);
@@ -381,7 +383,10 @@ class SupabaseService {
 
       if (data && data.data_json && data.data_json.accounts && Array.isArray(data.data_json.accounts)) {
         const localBefore = store.data || {};
-        const hasPendingLocalMutation = store._hasPendingCloudSync || (store._lastLocalMutationAt && (Date.now() - store._lastLocalMutationAt < 10000));
+        let pendingLocalTs = 0;
+        try { pendingLocalTs = Number(localStorage.getItem('rf_pending_cloud_sync') || 0); } catch (_) {}
+        const hasPersistedPendingSync = pendingLocalTs > 0 && (Date.now() - pendingLocalTs < 5 * 60 * 1000);
+        const hasPendingLocalMutation = hasPersistedPendingSync || store._hasPendingCloudSync || (store._lastLocalMutationAt && (Date.now() - store._lastLocalMutationAt < 10000));
 
         const cloudInv = data.data_json.investments || {};
         const localInv = localBefore.investments || {};
@@ -465,6 +470,9 @@ class SupabaseService {
         }
 
         store.save(true);
+        if (hasPendingLocalMutation) {
+          this.syncToCloud(true);
+        }
         this.lastError = null;
         if (!silent) console.log('[Cofre Supabase] Dados carregados da nuvem com sucesso.');
         return { success: true, message: 'Dados restaurados com sucesso da nuvem!' };

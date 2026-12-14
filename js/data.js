@@ -911,6 +911,7 @@ class DataStore {
       if (!skipCloudSync) {
         this._lastLocalMutationAt = Date.now();
         this._hasPendingCloudSync = true;
+        try { localStorage.setItem('rf_pending_cloud_sync', String(this._lastLocalMutationAt)); } catch (_) {}
       }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
@@ -942,7 +943,10 @@ class DataStore {
         if (this._syncTimeout) clearTimeout(this._syncTimeout);
         this._syncTimeout = setTimeout(async () => {
           const res = await window.supabaseService.syncToCloud(true);
-          this._hasPendingCloudSync = false;
+          if (res && res.success) {
+            this._hasPendingCloudSync = false;
+            try { localStorage.removeItem('rf_pending_cloud_sync'); } catch (_) {}
+          }
           if (typeof app !== 'undefined' && app.setCloudSyncing) {
             app.setCloudSyncing(false, res.success, res.timestamp);
           }
@@ -2670,6 +2674,44 @@ class DataStore {
     if (!Array.isArray(this.data.investments.nubankBoxes)) this.data.investments.nubankBoxes = [];
 
     const amountAbs = Math.abs(this._parseNum(withdrawal.amount));
+    const dateStr = withdrawal.date || new Date().toISOString().split('T')[0];
+    const targetBank = String(withdrawal.targetBank || '').trim();
+    const notes = String(withdrawal.notes || '').trim();
+    const sourceBoxId = String(withdrawal.sourceBoxId || '').trim();
+
+    // Quando vinculado a um lançamento específico, desconta diretamente do valor daquele lançamento
+    if (sourceBoxId) {
+      const sourceBox = this.data.investments.nubankBoxes.find(b => b.id === sourceBoxId);
+      if (sourceBox) {
+        const currAmt = Number(sourceBox.amount) || 0;
+        if (sourceBox.originalAmount === undefined) {
+          sourceBox.originalAmount = currAmt;
+        }
+        const newAmt = Math.max(0, Number((currAmt - amountAbs).toFixed(2)));
+        sourceBox.amount = newAmt;
+        if (newAmt <= 0.001) {
+          sourceBox.amount = 0;
+          sourceBox.status = 'Resgatado';
+        }
+        if (!Array.isArray(sourceBox.withdrawals)) sourceBox.withdrawals = [];
+        const wEntry = {
+          id: 'w_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          date: dateStr,
+          amount: Number(amountAbs.toFixed(2)),
+          targetBank,
+          notes
+        };
+        sourceBox.withdrawals.push(wEntry);
+
+        if (targetBank && amountAbs > 0) {
+          this._creditBankAccountByName(targetBank, amountAbs);
+        }
+
+        this.save();
+        return { sourceBox, withdrawal: wEntry };
+      }
+    }
+
     const name = String(withdrawal.name || 'Caixinha Nubank').trim();
     const category = withdrawal.category || (name.toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha');
 
@@ -2677,13 +2719,13 @@ class DataStore {
       id: 'box_ret_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
       name,
       category,
-      date: withdrawal.date || new Date().toISOString().split('T')[0],
+      date: dateStr,
       amount: -Number(amountAbs.toFixed(2)),
       status: 'Retirada',
       operation: 'Retirada',
-      sourceBoxId: String(withdrawal.sourceBoxId || '').trim(),
-      targetBank: String(withdrawal.targetBank || '').trim(),
-      notes: String(withdrawal.notes || '').trim()
+      sourceBoxId,
+      targetBank,
+      notes
     };
 
     this.data.investments.nubankBoxes.push(entry);
@@ -2694,6 +2736,25 @@ class DataStore {
 
     this.save();
     return entry;
+  }
+
+  undoNubankItemWithdrawal(boxId, withdrawalId) {
+    if (!this.data.investments || !Array.isArray(this.data.investments.nubankBoxes)) return null;
+    const box = this.data.investments.nubankBoxes.find(b => b.id === boxId);
+    if (!box || !Array.isArray(box.withdrawals)) return null;
+    const idx = box.withdrawals.findIndex(w => w.id === withdrawalId);
+    if (idx === -1) return null;
+    const [removed] = box.withdrawals.splice(idx, 1);
+    const amt = Math.abs(Number(removed.amount) || 0);
+    box.amount = Number(((Number(box.amount) || 0) + amt).toFixed(2));
+    if (box.amount > 0 && box.status === 'Resgatado') {
+      box.status = 'Ativo';
+    }
+    if (removed.targetBank && amt > 0) {
+      this._creditBankAccountByName(removed.targetBank, -amt);
+    }
+    this.save();
+    return { box, removed };
   }
 
   _creditBankAccountByName(bankName, deltaAmount) {
