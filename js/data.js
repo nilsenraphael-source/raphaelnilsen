@@ -2681,6 +2681,7 @@ class DataStore {
       amount: -Number(amountAbs.toFixed(2)),
       status: 'Retirada',
       operation: 'Retirada',
+      sourceBoxId: String(withdrawal.sourceBoxId || '').trim(),
       targetBank: String(withdrawal.targetBank || '').trim(),
       notes: String(withdrawal.notes || '').trim()
     };

@@ -5690,6 +5690,9 @@ const app = {
                 ⇄
               </button>
               ${!isRetirada ? `
+                <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-weight:700;" title="Retirar valor deste lançamento" onclick="app.openModalRetiradaNubankItem('${b.id}')">
+                  💸 Retirar
+                </button>
                 <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.45); color:#d8b4fe; font-weight:700;" title="Editar Lançamento" onclick="app.openModalNovaCaixinhaNubank(null, '${b.id}')">
                   ✏️ Editar
                 </button>
@@ -6373,6 +6376,21 @@ const app = {
     const dateEl = document.getElementById('ret_date');
     if (dateEl) dateEl.value = this.getTodayISO();
 
+    const boxIdEl = document.getElementById('ret_box_id');
+    if (boxIdEl) boxIdEl.value = '';
+
+    const titleEl = document.getElementById('modalRetiradaInvestTitulo');
+    if (titleEl) titleEl.textContent = '💸 Retirada / Venda de Investimento';
+
+    const srcGroup = document.getElementById('retSourceSelectorGroup');
+    if (srcGroup) srcGroup.style.display = 'block';
+    const manualSel = document.getElementById('retNubankManualSelectors');
+    if (manualSel) manualSel.style.display = 'grid';
+    const banner = document.getElementById('retNubankItemBanner');
+    if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+    const btnAll = document.getElementById('btnRetNubankAll');
+    if (btnAll) btnAll.style.display = 'none';
+
     const bankSel = document.getElementById('ret_target_bank');
     if (bankSel) {
       bankSel.innerHTML = this.getBankSelectOptionsHtml('', '— Não alterar saldo de banco —', false);
@@ -6382,6 +6400,109 @@ const app = {
     this.populateRetiradaNubankOptions();
     this.setRetiradaSource(source);
     this.openModal('modalRetiradaInvestimento');
+  },
+
+  getNubankItemRemainingBalance(boxId) {
+    const boxes = store.data.investments?.nubankBoxes || [];
+    const item = boxes.find(b => b.id === boxId);
+    if (!item) return 0;
+    const baseAmt = Number(item.amount) || 0;
+    const withdrawnFromItem = boxes
+      .filter(b => b.sourceBoxId === boxId && Number(b.amount) < 0)
+      .reduce((acc, b) => acc + Math.abs(Number(b.amount) || 0), 0);
+    return Math.max(0, Number((baseAmt - withdrawnFromItem).toFixed(2)));
+  },
+
+  openModalRetiradaNubankItem(boxId) {
+    const boxes = store.data.investments?.nubankBoxes || [];
+    const item = boxes.find(b => b.id === boxId);
+    if (!item) {
+      this.showToast('Lançamento não encontrado.', 'warning');
+      return;
+    }
+
+    const form = document.getElementById('formRetiradaInvestimento');
+    if (form) form.reset();
+
+    const dateEl = document.getElementById('ret_date');
+    if (dateEl) dateEl.value = this.getTodayISO();
+
+    const boxIdEl = document.getElementById('ret_box_id');
+    if (boxIdEl) boxIdEl.value = item.id;
+
+    const cat = item.category || (String(item.name || '').toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha');
+    const isSep = cat === 'Dinheiro Separado';
+    const itemAmount = Number(item.amount) || 0;
+    const itemRemaining = this.getNubankItemRemainingBalance(item.id);
+
+    const titleEl = document.getElementById('modalRetiradaInvestTitulo');
+    if (titleEl) titleEl.textContent = `💸 Retirar de: ${item.name}`;
+
+    const srcGroup = document.getElementById('retSourceSelectorGroup');
+    if (srcGroup) srcGroup.style.display = 'none';
+    const manualSel = document.getElementById('retNubankManualSelectors');
+    if (manualSel) manualSel.style.display = 'none';
+
+    const catSel = document.getElementById('ret_box_category');
+    if (catSel) catSel.value = cat;
+
+    this.populateRetiradaNubankOptions();
+    const nameSel = document.getElementById('ret_box_name');
+    if (nameSel) {
+      const hasOpt = Array.from(nameSel.options).some(o => o.value === item.name);
+      if (!hasOpt) {
+        const opt = document.createElement('option');
+        opt.value = item.name;
+        opt.textContent = item.name;
+        nameSel.appendChild(opt);
+      }
+      nameSel.value = item.name;
+    }
+
+    const bankSel = document.getElementById('ret_target_bank');
+    if (bankSel) {
+      bankSel.innerHTML = this.getBankSelectOptionsHtml('', '— Não alterar saldo de banco —', false);
+    }
+
+    const banner = document.getElementById('retNubankItemBanner');
+    if (banner) {
+      banner.style.display = 'block';
+      banner.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:${isSep ? '#38bdf8' : '#d8b4fe'};">
+              ${isSep ? '💵 Dinheiro Separado' : '📦 Caixinha Nubank'} • Lançamento de ${formatDateBR(item.date)}
+            </div>
+            <div style="font-size:1.05rem; font-weight:800; color:#fff; margin-top:0.15rem;">${escapeHtml(item.name)}</div>
+          </div>
+          <div style="text-align:right; font-size:0.8rem; color:#cbd5e1;">
+            <div>Valor original: <strong>${formatBRL(itemAmount)}</strong></div>
+            <div>Disponível neste lançamento: <strong style="color:#34d399;">${formatBRL(itemRemaining)}</strong></div>
+          </div>
+        </div>
+      `;
+    }
+
+    const btnAll = document.getElementById('btnRetNubankAll');
+    if (btnAll) {
+      btnAll.style.display = itemRemaining > 0 ? 'inline-block' : 'none';
+      btnAll.textContent = `Retirar Tudo (${formatBRL(itemRemaining)})`;
+    }
+
+    this.setRetiradaSource('nubank');
+    this.openModal('modalRetiradaInvestimento');
+    setTimeout(() => document.getElementById('ret_box_amount')?.focus(), 120);
+  },
+
+  fillRetiradaNubankFullAmount() {
+    const boxId = document.getElementById('ret_box_id')?.value || '';
+    if (!boxId) return;
+    const rem = this.getNubankItemRemainingBalance(boxId);
+    const inp = document.getElementById('ret_box_amount');
+    if (inp && rem > 0) {
+      inp.value = rem.toFixed(2).replace('.', ',');
+      this.updateRetiradaPreview();
+    }
   },
 
   setRetiradaSource(source = 'bolsa') {
@@ -6510,6 +6631,7 @@ const app = {
         ${warn}
       `;
     } else {
+      const boxId = (document.getElementById('ret_box_id')?.value || '').trim();
       const sel = document.getElementById('ret_box_name');
       const cat = document.getElementById('ret_box_category')?.value || 'Caixinha';
       const prev = document.getElementById('ret_box_preview');
@@ -6517,11 +6639,14 @@ const app = {
       const boxName = sel?.value || '';
       const map = this.getInvestNubankBalancesMap(cat);
       const currBal = map[boxName] ? map[boxName].balance : 0;
+      const itemRem = boxId ? this.getNubankItemRemainingBalance(boxId) : currBal;
+      const refBal = boxId ? itemRem : currBal;
       const amount = Math.abs(parseMoney(document.getElementById('ret_box_amount')?.value || ''));
-      const newBal = Number((currBal - amount).toFixed(2));
+      const newRefBal = Number((refBal - amount).toFixed(2));
+      const newTotalBal = Number((currBal - amount).toFixed(2));
 
-      const warn = amount > currBal
-        ? `<div style="color:#fbbf24; font-size:0.78rem; margin-top:0.35rem;">⚠️ Atenção: valor da retirada (${formatBRL(amount)}) excede o saldo atual (${formatBRL(currBal)}).</div>`
+      const warn = amount > refBal
+        ? `<div style="color:#fbbf24; font-size:0.78rem; margin-top:0.35rem;">⚠️ Atenção: valor da retirada (${formatBRL(amount)}) excede o saldo disponível (${formatBRL(refBal)}).</div>`
         : '';
 
       prev.innerHTML = `
@@ -6531,8 +6656,8 @@ const app = {
             <div style="font-size:1.35rem; font-weight:800; color:#f87171;">- ${formatBRL(amount)}</div>
           </div>
           <div style="text-align:right; font-size:0.82rem; color:#cbd5e1;">
-            <div>Saldo Atual: <strong>${formatBRL(currBal)}</strong></div>
-            <div>Novo Saldo: <strong style="color:${newBal < 0 ? '#f87171' : '#34d399'};">${formatBRL(newBal)}</strong></div>
+            ${boxId ? `<div>Restante neste lançamento: <strong style="color:${newRefBal < 0 ? '#f87171' : '#34d399'};">${formatBRL(newRefBal)}</strong></div>` : ''}
+            <div>Saldo Total "${escapeHtml(boxName)}": <strong>${formatBRL(currBal)}</strong> → <strong style="color:${newTotalBal < 0 ? '#f87171' : '#34d399'};">${formatBRL(newTotalBal)}</strong></div>
           </div>
         </div>
         ${warn}
@@ -6582,8 +6707,14 @@ const app = {
         'success'
       );
     } else {
-      const category = document.getElementById('ret_box_category')?.value || 'Caixinha';
-      const name = (document.getElementById('ret_box_name')?.value || '').trim() || 'Nubank Investimento';
+      const boxId = (document.getElementById('ret_box_id')?.value || '').trim();
+      const sourceBox = boxId ? (store.data.investments?.nubankBoxes || []).find(b => b.id === boxId) : null;
+      const category = sourceBox
+        ? (sourceBox.category || (String(sourceBox.name || '').toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha'))
+        : (document.getElementById('ret_box_category')?.value || 'Caixinha');
+      const name = sourceBox
+        ? sourceBox.name
+        : ((document.getElementById('ret_box_name')?.value || '').trim() || 'Nubank Investimento');
       const amount = Math.abs(parseMoney(document.getElementById('ret_box_amount')?.value || ''));
 
       if (amount <= 0) {
@@ -6596,6 +6727,7 @@ const app = {
         category,
         amount,
         date,
+        sourceBoxId: boxId,
         targetBank,
         notes: notes || (targetBank ? `Resgate creditado em ${targetBank}` : 'Retirada / Resgate')
       });
