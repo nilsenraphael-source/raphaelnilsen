@@ -2630,6 +2630,81 @@ class DataStore {
     this.save();
   }
 
+  // --- RETIRADAS / VENDAS DE INVESTIMENTOS ---
+  addStockWithdrawal(withdrawal) {
+    if (!this.data.investments) this.data.investments = { stocks: [], stockEarnings: [], nubankBoxes: [], nubankEarnings: [] };
+    if (!Array.isArray(this.data.investments.stocks)) this.data.investments.stocks = [];
+
+    const ticker = String(withdrawal.ticker || '').toUpperCase().trim();
+    const qty = Math.abs(this._parseNum(withdrawal.shares));
+    const unitPrice = Math.abs(this._parseNum(withdrawal.pricePerShare));
+    const totalAbs = withdrawal.total !== undefined && this._parseNum(withdrawal.total) > 0
+      ? Math.abs(this._parseNum(withdrawal.total))
+      : Number((qty * unitPrice).toFixed(2));
+
+    const entry = {
+      id: 'stk_ret_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      ticker,
+      type: withdrawal.type || (ticker.endsWith('11') ? 'FII' : 'Ação'),
+      date: withdrawal.date || new Date().toISOString().split('T')[0],
+      shares: -qty,
+      pricePerShare: unitPrice,
+      total: -Number(totalAbs.toFixed(2)),
+      operation: 'Venda',
+      targetBank: String(withdrawal.targetBank || '').trim(),
+      notes: String(withdrawal.notes || '').trim()
+    };
+
+    this.data.investments.stocks.push(entry);
+
+    if (entry.targetBank && totalAbs > 0) {
+      this._creditBankAccountByName(entry.targetBank, totalAbs);
+    }
+
+    this.save();
+    return entry;
+  }
+
+  addNubankWithdrawal(withdrawal) {
+    if (!this.data.investments) this.data.investments = { stocks: [], stockEarnings: [], nubankBoxes: [], nubankEarnings: [] };
+    if (!Array.isArray(this.data.investments.nubankBoxes)) this.data.investments.nubankBoxes = [];
+
+    const amountAbs = Math.abs(this._parseNum(withdrawal.amount));
+    const name = String(withdrawal.name || 'Caixinha Nubank').trim();
+    const category = withdrawal.category || (name.toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha');
+
+    const entry = {
+      id: 'box_ret_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      name,
+      category,
+      date: withdrawal.date || new Date().toISOString().split('T')[0],
+      amount: -Number(amountAbs.toFixed(2)),
+      status: 'Retirada',
+      operation: 'Retirada',
+      targetBank: String(withdrawal.targetBank || '').trim(),
+      notes: String(withdrawal.notes || '').trim()
+    };
+
+    this.data.investments.nubankBoxes.push(entry);
+
+    if (entry.targetBank && amountAbs > 0) {
+      this._creditBankAccountByName(entry.targetBank, amountAbs);
+    }
+
+    this.save();
+    return entry;
+  }
+
+  _creditBankAccountByName(bankName, deltaAmount) {
+    if (!bankName || !Array.isArray(this.data.accounts)) return;
+    const norm = String(bankName).trim().toLowerCase();
+    const acc = this.data.accounts.find(a => String(a.name || '').trim().toLowerCase() === norm)
+      || this.data.accounts.find(a => String(a.name || '').trim().toLowerCase().includes(norm));
+    if (acc) {
+      acc.balance = Number(((Number(acc.balance) || 0) + Number(deltaAmount || 0)).toFixed(2));
+    }
+  }
+
   // --- RENDIMENTOS BOLSA ---
   addStockEarning(earning) {
     if (!this.data.investments) this.data.investments = { stocks: [], stockEarnings: [], nubankBoxes: [], nubankEarnings: [] };

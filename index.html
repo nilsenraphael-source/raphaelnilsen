@@ -1509,6 +1509,9 @@
                 </div>
               </div>
               <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn-header" style="background:rgba(239, 68, 68, 0.15); color:#f87171; border-color:rgba(239, 68, 68, 0.4); font-weight:700;" onclick="app.openModalRetiradaInvestimento('bolsa')">
+                  📉 - Retirada / Venda
+                </button>
                 <button type="button" class="btn-header" style="background:rgba(16, 185, 129, 0.15); color:#34d399; border-color:rgba(16, 185, 129, 0.3);" onclick="app.openModalNovoRendimentoBolsa()">
                   💰 + Inserir Rendimento / Provento
                 </button>
@@ -1606,6 +1609,9 @@
                 </div>
               </div>
               <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn-header" style="background:rgba(239, 68, 68, 0.15); color:#f87171; border-color:rgba(239, 68, 68, 0.4); font-weight:700;" onclick="app.openModalRetiradaInvestimento('nubank')">
+                  💸 - Retirada / Resgate
+                </button>
                 <button type="button" class="btn-header" style="background:rgba(16, 185, 129, 0.15); color:#34d399; border-color:rgba(16, 185, 129, 0.3);" onclick="app.openModalNovoRendimentoNubank()">
                   💰 + Inserir Rendimento
                 </button>
@@ -2967,6 +2973,101 @@
     </div>
   </div>
 
+  <!-- Modal: Retirada / Venda de Investimento (Bolsa ou Nubank) -->
+  <div id="modalRetiradaInvestimento" class="modal-overlay">
+    <div class="modal-dialog" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalRetiradaInvestTitulo">💸 Retirada / Venda de Investimento</h3>
+        <button type="button" class="btn-close-modal" onclick="app.closeModal('modalRetiradaInvestimento')">✕</button>
+      </div>
+      <form id="formRetiradaInvestimento" onsubmit="app.handleSaveInvestWithdrawal(event)">
+        <div class="modal-body" style="max-height:76vh; overflow-y:auto;">
+          <!-- Origem da Retirada -->
+          <div class="form-group">
+            <label class="form-label">De onde está retirando?</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+              <button type="button" id="btnRetSourceBolsa" class="btn-header" style="justify-content:center; height:40px; font-weight:700;" onclick="app.setRetiradaSource('bolsa')">
+                📈 Bolsa (Venda Ação / FII)
+              </button>
+              <button type="button" id="btnRetSourceNubank" class="btn-header" style="justify-content:center; height:40px; font-weight:700;" onclick="app.setRetiradaSource('nubank')">
+                💜 Nubank (Caixinha / Sep.)
+              </button>
+            </div>
+            <input type="hidden" id="ret_source" value="bolsa">
+          </div>
+
+          <!-- BLOCO BOLSA -->
+          <div id="retBolsaFields">
+            <div class="form-group">
+              <label class="form-label">Ativo / Ticker para Venda *</label>
+              <select id="ret_stk_ticker" class="form-input" onchange="app.updateRetiradaPreview()"></select>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Qtd. de Cotas Vendidas *</label>
+                <input type="number" id="ret_stk_shares" class="form-input" min="0.0001" step="any" placeholder="Ex: 10" oninput="app.updateRetiradaPreview()">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Valor por Cota (R$) *</label>
+                <input type="text" inputmode="decimal" id="ret_stk_price" class="form-input" placeholder="Ex: 9,50" oninput="app.updateRetiradaPreview()">
+              </div>
+            </div>
+            <div id="ret_stk_preview" style="background:rgba(239, 68, 68, 0.08); border:1px solid rgba(239, 68, 68, 0.35); border-radius:10px; padding:0.75rem 0.9rem; margin-bottom:1rem; font-size:0.84rem;">
+              Informe a quantidade de cotas e o valor unitário para ver o cálculo da venda.
+            </div>
+          </div>
+
+          <!-- BLOCO NUBANK -->
+          <div id="retNubankFields" style="display:none;">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Modalidade *</label>
+                <select id="ret_box_category" class="form-input" onchange="app.populateRetiradaNubankOptions(); app.updateRetiradaPreview();">
+                  <option value="Caixinha">📦 Caixinha</option>
+                  <option value="Dinheiro Separado">💵 Dinheiro Separado</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Caixinha / Origem *</label>
+                <select id="ret_box_name" class="form-input" onchange="app.updateRetiradaPreview()"></select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Valor da Retirada (R$) *</label>
+              <input type="text" inputmode="decimal" id="ret_box_amount" class="form-input" placeholder="Ex: 500,00" oninput="app.updateRetiradaPreview()">
+            </div>
+            <div id="ret_box_preview" style="background:rgba(239, 68, 68, 0.08); border:1px solid rgba(239, 68, 68, 0.35); border-radius:10px; padding:0.75rem 0.9rem; margin-bottom:1rem; font-size:0.84rem;">
+              Informe o valor da retirada para ver o novo saldo da caixinha.
+            </div>
+          </div>
+
+          <!-- CAMPOS COMUNS -->
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Data da Retirada / Venda *</label>
+              <input type="date" id="ret_date" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Creditar no Banco? (Opcional)</label>
+              <select id="ret_target_bank" class="form-input"></select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">Observações (Opcional)</label>
+            <input type="text" id="ret_notes" class="form-input" placeholder="Ex: Realização de lucro, resgate para compra, emergência...">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-header" onclick="app.closeModal('modalRetiradaInvestimento')">Cancelar</button>
+          <button type="submit" class="btn-primary" style="width:auto; padding:0 1.4rem; background:linear-gradient(135deg, #ef4444, #dc2626);">
+            💸 Confirmar Retirada
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Novo Rendimento / Provento da Bolsa -->
   <div id="modalNovoRendimentoBolsa" class="modal-overlay">
     <div class="modal-dialog">
@@ -3952,8 +4053,8 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=20261204_v48"></script>
-  <script src="js/supabase.js?v=20261204_v48"></script>
-  <script src="js/app.js?v=20261204_v48"></script>
+  <script src="js/data.js?v=20261214_v49"></script>
+  <script src="js/supabase.js?v=20261214_v49"></script>
+  <script src="js/app.js?v=20261214_v49"></script>
 </body>
 </html>

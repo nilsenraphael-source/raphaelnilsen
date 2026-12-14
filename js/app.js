@@ -5554,20 +5554,30 @@ const app = {
         <tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 2rem;">Nenhuma compra de Bolsa (Ações/FIIs) encontrada para este filtro.</td></tr>
       ` : sortedStocks.map(s => {
         const totalVal = Number(s.total) || (Number(s.shares) * Number(s.pricePerShare)) || 0;
+        const isSale = s.operation === 'Venda' || Number(s.shares) < 0 || totalVal < 0;
         return `
-        <tr>
-          <td><strong style="color:#60a5fa; font-size:0.95rem; cursor:pointer;" onclick="app.quickFilterInvestAsset('${s.ticker}')">${s.ticker}</strong></td>
-          <td><span class="status-badge neutral">${s.type || 'Ação'}</span></td>
+        <tr style="${isSale ? 'background:rgba(239, 68, 68, 0.06);' : ''}">
+          <td>
+            <strong style="color:${isSale ? '#f87171' : '#60a5fa'}; font-size:0.95rem; cursor:pointer;" onclick="app.quickFilterInvestAsset('${s.ticker}')">${s.ticker}</strong>
+            ${s.notes ? `<div style="font-size:0.74rem; color:#94a3b8; margin-top:0.15rem;">${escapeHtml(s.notes)}</div>` : ''}
+          </td>
+          <td>
+            <span class="status-badge ${isSale ? 'pending' : 'neutral'}" style="${isSale ? 'background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);' : ''}">
+              ${isSale ? '📉 Venda' : (s.type || 'Ação')}
+            </span>
+          </td>
           <td>${formatDateBR(s.date)}</td>
-          <td>${s.shares}</td>
+          <td style="${isSale ? 'color:#f87171; font-weight:700;' : ''}">${s.shares}</td>
           <td>${formatBRL(s.pricePerShare)}</td>
-          <td style="font-weight: 800; color: #fff;">${formatBRL(totalVal)}</td>
+          <td style="font-weight: 800; color: ${isSale ? '#f87171' : '#fff'};">${isSale ? `- ${formatBRL(Math.abs(totalVal))}` : formatBRL(totalVal)}</td>
           <td>
             <div class="table-actions" style="display:flex; gap:0.35rem; align-items:center;">
-              <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(59,130,246,0.18); border:1px solid rgba(59,130,246,0.45); color:#93c5fd; font-weight:700;" title="Editar Compra" onclick="app.openModalNovoAtivoBolsa('${s.id}')">
-                ✏️ Editar
-              </button>
-              <button type="button" class="btn-table-icon delete" title="Excluir Ativo" onclick="app.deleteStock('${s.id}')">
+              ${!isSale ? `
+                <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(59,130,246,0.18); border:1px solid rgba(59,130,246,0.45); color:#93c5fd; font-weight:700;" title="Editar Compra" onclick="app.openModalNovoAtivoBolsa('${s.id}')">
+                  ✏️ Editar
+                </button>
+              ` : ''}
+              <button type="button" class="btn-table-icon delete" title="Excluir Lançamento" onclick="app.deleteStock('${s.id}')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
             </div>
@@ -5648,13 +5658,15 @@ const app = {
       ` : boxesForSubtab.map(b => {
         const cat = getBoxCategory(b);
         const isSeparado = (cat === 'Dinheiro Separado');
+        const isRetirada = b.operation === 'Retirada' || Number(b.amount) < 0;
         const badgeStyle = isSeparado
           ? 'background:rgba(56, 189, 248, 0.18); color:#38bdf8; border:1px solid rgba(56, 189, 248, 0.4);'
           : 'background:rgba(168, 85, 247, 0.18); color:#d8b4fe; border:1px solid rgba(168, 85, 247, 0.4);';
         const badgeIcon = isSeparado ? '💵 Dinheiro Separado' : '📦 Caixinha';
-        const nameColor = isSeparado ? '#38bdf8' : '#c084fc';
+        const nameColor = isRetirada ? '#f87171' : (isSeparado ? '#38bdf8' : '#c084fc');
+        const valNum = Number(b.amount) || 0;
         return `
-        <tr>
+        <tr style="${isRetirada ? 'background:rgba(239, 68, 68, 0.06);' : ''}">
           <td>
             <strong style="color:${nameColor}; font-size:0.95rem;">${escapeHtml(b.name)}</strong>
             ${b.notes ? `<div style="font-size:0.75rem; color:#94a3b8; margin-top:0.15rem;">${escapeHtml(b.notes)}</div>` : ''}
@@ -5665,16 +5677,23 @@ const app = {
             </span>
           </td>
           <td>${formatDateBR(b.date)}</td>
-          <td style="font-weight: 800; color: #fff;">${formatBRL(b.amount)}</td>
-          <td><span class="status-badge paid">${b.status || 'Ativo'}</span></td>
+          <td style="font-weight: 800; color: ${isRetirada ? '#f87171' : '#fff'};">${isRetirada ? `- ${formatBRL(Math.abs(valNum))}` : formatBRL(valNum)}</td>
+          <td>
+            ${isRetirada
+              ? `<span class="status-badge pending" style="background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">💸 Retirada</span>`
+              : `<span class="status-badge paid">${b.status || 'Ativo'}</span>`
+            }
+          </td>
           <td>
             <div class="table-actions" style="display:flex; gap:0.35rem; align-items:center;">
               <button type="button" class="btn-table-icon" title="Mover para ${isSeparado ? 'Caixinha' : 'Dinheiro Separado'}" onclick="app.toggleNubankCategory('${b.id}')" style="color:${isSeparado ? '#c084fc' : '#38bdf8'};">
                 ⇄
               </button>
-              <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.45); color:#d8b4fe; font-weight:700;" title="Editar Lançamento" onclick="app.openModalNovaCaixinhaNubank(null, '${b.id}')">
-                ✏️ Editar
-              </button>
+              ${!isRetirada ? `
+                <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.45); color:#d8b4fe; font-weight:700;" title="Editar Lançamento" onclick="app.openModalNovaCaixinhaNubank(null, '${b.id}')">
+                  ✏️ Editar
+                </button>
+              ` : ''}
               <button type="button" class="btn-table-icon delete" title="Excluir Registro" onclick="app.deleteNubankBox('${b.id}')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
@@ -6343,6 +6362,251 @@ const app = {
 
     this.closeModal('modalNovaCaixinhaNubank');
     document.getElementById('formNovaCaixinhaNubank')?.reset();
+    this.renderInvestimentos();
+    this.renderResumo();
+  },
+
+  // --- RETIRADA / VENDA DE INVESTIMENTOS (BOLSA OU NUBANK) ---
+  openModalRetiradaInvestimento(source = 'bolsa') {
+    const form = document.getElementById('formRetiradaInvestimento');
+    if (form) form.reset();
+    const dateEl = document.getElementById('ret_date');
+    if (dateEl) dateEl.value = this.getTodayISO();
+
+    const bankSel = document.getElementById('ret_target_bank');
+    if (bankSel) {
+      bankSel.innerHTML = this.getBankSelectOptionsHtml('', '— Não alterar saldo de banco —', false);
+    }
+
+    this.populateRetiradaBolsaOptions();
+    this.populateRetiradaNubankOptions();
+    this.setRetiradaSource(source);
+    this.openModal('modalRetiradaInvestimento');
+  },
+
+  setRetiradaSource(source = 'bolsa') {
+    const src = source === 'nubank' ? 'nubank' : 'bolsa';
+    const srcInp = document.getElementById('ret_source');
+    if (srcInp) srcInp.value = src;
+
+    const bolsaDiv = document.getElementById('retBolsaFields');
+    const nubankDiv = document.getElementById('retNubankFields');
+    const btnBolsa = document.getElementById('btnRetSourceBolsa');
+    const btnNubank = document.getElementById('btnRetSourceNubank');
+
+    if (bolsaDiv) bolsaDiv.style.display = src === 'bolsa' ? 'block' : 'none';
+    if (nubankDiv) nubankDiv.style.display = src === 'nubank' ? 'block' : 'none';
+
+    if (btnBolsa) {
+      btnBolsa.style.background = src === 'bolsa' ? 'rgba(239, 68, 68, 0.22)' : 'transparent';
+      btnBolsa.style.borderColor = src === 'bolsa' ? 'rgba(239, 68, 68, 0.6)' : 'var(--border-subtle)';
+      btnBolsa.style.color = src === 'bolsa' ? '#fca5a5' : 'var(--text-secondary)';
+    }
+    if (btnNubank) {
+      btnNubank.style.background = src === 'nubank' ? 'rgba(168, 85, 247, 0.25)' : 'transparent';
+      btnNubank.style.borderColor = src === 'nubank' ? 'rgba(168, 85, 247, 0.6)' : 'var(--border-subtle)';
+      btnNubank.style.color = src === 'nubank' ? '#d8b4fe' : 'var(--text-secondary)';
+    }
+
+    this.updateRetiradaPreview();
+  },
+
+  getInvestStockBalancesMap() {
+    const map = {};
+    (store.data.investments?.stocks || []).forEach(s => {
+      const tk = String(s.ticker || '').toUpperCase().trim();
+      if (!tk) return;
+      if (!map[tk]) map[tk] = { ticker: tk, type: s.type || 'Ação', shares: 0, invested: 0 };
+      const sh = Number(s.shares) || 0;
+      const tot = Number(s.total) || (sh * (Number(s.pricePerShare) || 0)) || 0;
+      map[tk].shares += sh;
+      map[tk].invested += tot;
+    });
+    return map;
+  },
+
+  getInvestNubankBalancesMap(filterCat = null) {
+    const map = {};
+    (store.data.investments?.nubankBoxes || []).forEach(b => {
+      const cat = b.category || (String(b.name || '').toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha');
+      if (filterCat && cat !== filterCat) return;
+      const nm = String(b.name || 'Caixinha Nubank').trim();
+      if (!map[nm]) map[nm] = { name: nm, category: cat, balance: 0 };
+      map[nm].balance += (Number(b.amount) || 0);
+    });
+    return map;
+  },
+
+  populateRetiradaBolsaOptions() {
+    const sel = document.getElementById('ret_stk_ticker');
+    if (!sel) return;
+    const map = this.getInvestStockBalancesMap();
+    const list = Object.values(map).sort((a, b) => b.invested - a.invested);
+    if (list.length === 0) {
+      sel.innerHTML = `<option value="">Nenhum ativo em carteira</option>`;
+      return;
+    }
+    sel.innerHTML = list.map(a => `
+      <option value="${escapeHtml(a.ticker)}" data-type="${escapeHtml(a.type)}" data-shares="${a.shares}" data-invested="${a.invested.toFixed(2)}">
+        ${escapeHtml(a.ticker)} (${a.shares} cotas • ${formatBRL(a.invested)})
+      </option>
+    `).join('');
+  },
+
+  populateRetiradaNubankOptions() {
+    const sel = document.getElementById('ret_box_name');
+    const cat = document.getElementById('ret_box_category')?.value || 'Caixinha';
+    if (!sel) return;
+    const map = this.getInvestNubankBalancesMap(cat);
+    const list = Object.values(map).sort((a, b) => b.balance - a.balance);
+    if (list.length === 0) {
+      sel.innerHTML = `<option value="${cat === 'Dinheiro Separado' ? 'Dinheiro Separado' : 'Nubank Investimento'}">${cat === 'Dinheiro Separado' ? 'Dinheiro Separado' : 'Nubank Investimento'} (R$ 0,00)</option>`;
+      return;
+    }
+    sel.innerHTML = list.map(b => `
+      <option value="${escapeHtml(b.name)}" data-balance="${b.balance.toFixed(2)}">
+        ${escapeHtml(b.name)} (Saldo: ${formatBRL(b.balance)})
+      </option>
+    `).join('');
+  },
+
+  updateRetiradaPreview() {
+    const src = document.getElementById('ret_source')?.value || 'bolsa';
+    if (src === 'bolsa') {
+      const sel = document.getElementById('ret_stk_ticker');
+      const prev = document.getElementById('ret_stk_preview');
+      if (!prev) return;
+      const ticker = sel?.value || '';
+      const map = this.getInvestStockBalancesMap();
+      const info = map[ticker];
+      const qty = Math.abs(Number(document.getElementById('ret_stk_shares')?.value) || 0);
+      const price = Math.abs(parseMoney(document.getElementById('ret_stk_price')?.value || ''));
+      const totalSale = Number((qty * price).toFixed(2));
+      const currShares = info ? info.shares : 0;
+      const currInv = info ? info.invested : 0;
+      const newShares = Number((currShares - qty).toFixed(4));
+      const newInv = Number((currInv - totalSale).toFixed(2));
+
+      if (!ticker) {
+        prev.innerHTML = `<span style="color:#94a3b8;">Selecione um ativo na carteira.</span>`;
+        return;
+      }
+
+      const warn = qty > currShares
+        ? `<div style="color:#fbbf24; font-size:0.78rem; margin-top:0.35rem;">⚠️ Atenção: quantidade vendida (${qty}) é maior que o saldo atual (${currShares} cotas).</div>`
+        : '';
+
+      prev.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <div>
+            <div style="color:#fca5a5; font-size:0.75rem; font-weight:700; text-transform:uppercase;">Valor Total da Retirada / Venda</div>
+            <div style="font-size:1.35rem; font-weight:800; color:#f87171;">- ${formatBRL(totalSale)}</div>
+          </div>
+          <div style="text-align:right; font-size:0.8rem; color:#cbd5e1;">
+            <div>Cotas: <strong>${currShares}</strong> → <strong style="color:${newShares < 0 ? '#f87171' : '#34d399'};">${newShares}</strong></div>
+            <div>Aplicado: <strong>${formatBRL(currInv)}</strong> → <strong style="color:#fff;">${formatBRL(newInv)}</strong></div>
+          </div>
+        </div>
+        ${warn}
+      `;
+    } else {
+      const sel = document.getElementById('ret_box_name');
+      const cat = document.getElementById('ret_box_category')?.value || 'Caixinha';
+      const prev = document.getElementById('ret_box_preview');
+      if (!prev) return;
+      const boxName = sel?.value || '';
+      const map = this.getInvestNubankBalancesMap(cat);
+      const currBal = map[boxName] ? map[boxName].balance : 0;
+      const amount = Math.abs(parseMoney(document.getElementById('ret_box_amount')?.value || ''));
+      const newBal = Number((currBal - amount).toFixed(2));
+
+      const warn = amount > currBal
+        ? `<div style="color:#fbbf24; font-size:0.78rem; margin-top:0.35rem;">⚠️ Atenção: valor da retirada (${formatBRL(amount)}) excede o saldo atual (${formatBRL(currBal)}).</div>`
+        : '';
+
+      prev.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <div>
+            <div style="color:#fca5a5; font-size:0.75rem; font-weight:700; text-transform:uppercase;">Valor da Retirada (${escapeHtml(cat)})</div>
+            <div style="font-size:1.35rem; font-weight:800; color:#f87171;">- ${formatBRL(amount)}</div>
+          </div>
+          <div style="text-align:right; font-size:0.82rem; color:#cbd5e1;">
+            <div>Saldo Atual: <strong>${formatBRL(currBal)}</strong></div>
+            <div>Novo Saldo: <strong style="color:${newBal < 0 ? '#f87171' : '#34d399'};">${formatBRL(newBal)}</strong></div>
+          </div>
+        </div>
+        ${warn}
+      `;
+    }
+  },
+
+  handleSaveInvestWithdrawal(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const src = document.getElementById('ret_source')?.value || 'bolsa';
+    const date = document.getElementById('ret_date')?.value || this.getTodayISO();
+    const targetBank = (document.getElementById('ret_target_bank')?.value || '').trim();
+    const notes = (document.getElementById('ret_notes')?.value || '').trim();
+
+    if (src === 'bolsa') {
+      const sel = document.getElementById('ret_stk_ticker');
+      const ticker = (sel?.value || '').trim();
+      const shares = Math.abs(Number(document.getElementById('ret_stk_shares')?.value) || 0);
+      const pricePerShare = Math.abs(parseMoney(document.getElementById('ret_stk_price')?.value || ''));
+
+      if (!ticker) {
+        this.showToast('Selecione o ativo vendido.', 'warning');
+        return;
+      }
+      if (shares <= 0 || pricePerShare <= 0) {
+        this.showToast('Informe a quantidade de cotas vendidas e o valor por cota.', 'warning');
+        return;
+      }
+
+      const map = this.getInvestStockBalancesMap();
+      const type = map[ticker]?.type || (ticker.endsWith('11') ? 'FII' : 'Ação');
+      const total = Number((shares * pricePerShare).toFixed(2));
+
+      store.addStockWithdrawal({
+        ticker,
+        type,
+        shares,
+        pricePerShare,
+        total,
+        date,
+        targetBank,
+        notes: notes || (targetBank ? `Venda creditada em ${targetBank}` : 'Venda / Retirada')
+      });
+
+      this.showToast(
+        `📉 Venda de ${shares}x ${ticker} (${formatBRL(total)}) registrada!${targetBank ? ` +${formatBRL(total)} em ${targetBank}.` : ''}`,
+        'success'
+      );
+    } else {
+      const category = document.getElementById('ret_box_category')?.value || 'Caixinha';
+      const name = (document.getElementById('ret_box_name')?.value || '').trim() || 'Nubank Investimento';
+      const amount = Math.abs(parseMoney(document.getElementById('ret_box_amount')?.value || ''));
+
+      if (amount <= 0) {
+        this.showToast('Informe o valor da retirada.', 'warning');
+        return;
+      }
+
+      store.addNubankWithdrawal({
+        name,
+        category,
+        amount,
+        date,
+        targetBank,
+        notes: notes || (targetBank ? `Resgate creditado em ${targetBank}` : 'Retirada / Resgate')
+      });
+
+      this.showToast(
+        `💸 Retirada de ${formatBRL(amount)} em "${name}" registrada!${targetBank ? ` +${formatBRL(amount)} em ${targetBank}.` : ''}`,
+        'success'
+      );
+    }
+
+    this.closeModal('modalRetiradaInvestimento');
     this.renderInvestimentos();
     this.renderResumo();
   },
