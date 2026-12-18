@@ -897,20 +897,50 @@ const app = {
     if (shortcutBombeiro2) shortcutBombeiro2.textContent = formatBRL(pendingBombeiro);
   },
 
-  promptEditBalance(accountId, accountName, currentVal) {
-    const newVal = prompt(`Informe o novo saldo para ${accountName}:`, currentVal);
-    if (newVal !== null && !isNaN(Number(newVal))) {
-      store.updateAccountBalance(accountId, Number(newVal));
-      this.renderResumo();
-      this.showToast(`Saldo de ${accountName} atualizado com sucesso!`, 'success');
+  async promptEditBalance(accountId, accountName, currentVal) {
+    const formattedCurr = Number(currentVal || 0).toFixed(2).replace('.', ',');
+    const rawVal = prompt(`Informe o novo saldo para ${accountName} (ex: 1884,72):`, formattedCurr);
+    if (rawVal === null) return;
+    const cleaned = String(rawVal).trim();
+    if (!cleaned) {
+      this.showToast('Informe um valor válido para o saldo.', 'warning');
+      return;
+    }
+    // Valida formato numérico brasileiro (aceita 1884,72 | 1.884,72 | 1884.72 | -50,00 | R$ 0,00)
+    const testStr = cleaned.replace(/^R\$\s?/i, '').replace(/\s+/g, '');
+    const normalized = (testStr.includes('.') && testStr.includes(','))
+      ? testStr.replace(/\./g, '').replace(',', '.')
+      : (testStr.includes(',') ? testStr.replace(',', '.') : testStr);
+    const parsed = parseFloat(normalized);
+    if (isNaN(parsed)) {
+      this.showToast(`Valor inválido: "${rawVal}". Use números como 1884,72.`, 'warning');
+      return;
+    }
+    const finalVal = Number(parsed.toFixed(2));
+    store.updateAccountBalance(accountId, finalVal);
+    this.renderResumo();
+
+    if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+      if (store._syncTimeout) clearTimeout(store._syncTimeout);
+      this.setCloudSyncing(true);
+      this.showToast(`Saldo de ${accountName} atualizado para ${formatBRL(finalVal)}. Salvando na nuvem...`, 'info');
+      const syncRes = await supabaseService.syncToCloud(true);
+      this.setCloudSyncing(false, syncRes.success, syncRes.timestamp);
+      if (syncRes && syncRes.success) {
+        this.showToast(`✅ Saldo de ${accountName} (${formatBRL(finalVal)}) salvo no banco de dados!`, 'success');
+      } else {
+        this.showToast(`Saldo atualizado localmente (${formatBRL(finalVal)}), mas houve erro ao sincronizar na nuvem.`, 'warning');
+      }
+    } else {
+      this.showToast(`Saldo de ${accountName} atualizado para ${formatBRL(finalVal)}!`, 'success');
     }
   },
 
   recalculateBalances() {
-    if (confirm('Deseja sincronizar e recalcular os saldos das contas bancárias com base em todos os lançamentos pagos/realizados no sistema?')) {
+    if (confirm('⚠️ ATENÇÃO: Esta ação substitui todos os ajustes manuais de saldo e recalcula os bancos do ZERO usando apenas os lançamentos registrados no sistema.\n\nSe você já ajustou seus saldos manualmente pelo extrato real, clique em CANCELAR.\n\nDeseja continuar mesmo assim?')) {
       store.recalculateBankBalancesFromEntries();
       this.renderResumo();
-      this.showToast('✓ Saldos bancários sincronizados com sucesso a partir dos lançamentos!', 'success');
+      this.showToast('✓ Saldos bancários recalculados a partir dos lançamentos!', 'success');
     }
   },
 
@@ -5665,11 +5695,24 @@ const app = {
         const badgeIcon = isSeparado ? '💵 Dinheiro Separado' : '📦 Caixinha';
         const nameColor = isRetirada ? '#f87171' : (isSeparado ? '#38bdf8' : '#c084fc');
         const valNum = Number(b.amount) || 0;
+        const isResgatado = !isRetirada && (b.status === 'Resgatado' || valNum <= 0);
+        const withdrawalsList = Array.isArray(b.withdrawals) ? b.withdrawals : [];
+        const withdrawalsHtml = withdrawalsList.length > 0 ? `
+          <div style="margin-top:0.3rem; display:flex; flex-direction:column; gap:0.2rem;">
+            ${withdrawalsList.map(w => `
+              <div style="font-size:0.72rem; color:#fca5a5; display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+                <span>💸 Retirado ${formatBRL(w.amount)} em ${formatDateBR(w.date)}${w.targetBank ? ` → ${escapeHtml(w.targetBank)}` : ''}</span>
+                <button type="button" onclick="app.undoNubankItemWithdrawal('${b.id}', '${w.id}')" style="background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.7rem; text-decoration:underline; padding:0;" title="Desfazer esta retirada">↩️ Desfazer</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
         return `
-        <tr style="${isRetirada ? 'background:rgba(239, 68, 68, 0.06);' : ''}">
+        <tr style="${isRetirada ? 'background:rgba(239, 68, 68, 0.06);' : (isResgatado ? 'opacity:0.72;' : '')}">
           <td>
             <strong style="color:${nameColor}; font-size:0.95rem;">${escapeHtml(b.name)}</strong>
             ${b.notes ? `<div style="font-size:0.75rem; color:#94a3b8; margin-top:0.15rem;">${escapeHtml(b.notes)}</div>` : ''}
+            ${withdrawalsHtml}
           </td>
           <td>
             <span class="status-badge" style="${badgeStyle} cursor:pointer; font-weight:700;" onclick="app.toggleNubankCategory('${b.id}')" title="Clique para alternar entre Caixinha e Dinheiro Separado">
@@ -5677,11 +5720,16 @@ const app = {
             </span>
           </td>
           <td>${formatDateBR(b.date)}</td>
-          <td style="font-weight: 800; color: ${isRetirada ? '#f87171' : '#fff'};">${isRetirada ? `- ${formatBRL(Math.abs(valNum))}` : formatBRL(valNum)}</td>
+          <td style="font-weight: 800; color: ${isRetirada ? '#f87171' : (isResgatado ? '#94a3b8' : '#fff')};">
+            ${isRetirada ? `- ${formatBRL(Math.abs(valNum))}` : formatBRL(valNum)}
+            ${!isRetirada && b.originalAmount !== undefined && Number(b.originalAmount) > valNum ? `<div style="font-size:0.7rem; font-weight:500; color:#94a3b8;">Inicial: ${formatBRL(b.originalAmount)}</div>` : ''}
+          </td>
           <td>
             ${isRetirada
               ? `<span class="status-badge pending" style="background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">💸 Retirada</span>`
-              : `<span class="status-badge paid">${b.status || 'Ativo'}</span>`
+              : (isResgatado
+                  ? `<span class="status-badge" style="background:rgba(148,163,184,0.18); color:#cbd5e1; border:1px solid rgba(148,163,184,0.35);">✅ Resgatado</span>`
+                  : `<span class="status-badge paid">${b.status || 'Ativo'}</span>`)
             }
           </td>
           <td>
@@ -5690,9 +5738,11 @@ const app = {
                 ⇄
               </button>
               ${!isRetirada ? `
-                <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-weight:700;" title="Retirar valor deste lançamento" onclick="app.openModalRetiradaNubankItem('${b.id}')">
-                  💸 Retirar
-                </button>
+                ${valNum > 0 ? `
+                  <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-weight:700;" title="Retirar valor deste lançamento" onclick="app.openModalRetiradaNubankItem('${b.id}')">
+                    💸 Retirar
+                  </button>
+                ` : ''}
                 <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.75rem; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.45); color:#d8b4fe; font-weight:700;" title="Editar Lançamento" onclick="app.openModalNovaCaixinhaNubank(null, '${b.id}')">
                   ✏️ Editar
                 </button>
@@ -6665,12 +6715,33 @@ const app = {
     }
   },
 
-  handleSaveInvestWithdrawal(e) {
+  async undoNubankItemWithdrawal(boxId, withdrawalId) {
+    if (!confirm('Deseja desfazer esta retirada e devolver o valor para este lançamento?')) return;
+    const res = store.undoNubankItemWithdrawal(boxId, withdrawalId);
+    if (res) {
+      this.renderInvestimentos();
+      this.renderResumo();
+      this.showToast(`↩️ Retirada de ${formatBRL(res.removed.amount)} desfeita! Salvando na nuvem...`, 'info');
+      if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+        if (store._syncTimeout) clearTimeout(store._syncTimeout);
+        const syncRes = await supabaseService.syncToCloud(true);
+        if (syncRes && syncRes.success) {
+          this.setCloudSyncing(false, true, syncRes.timestamp);
+          this.showToast(`✅ Valor devolvido e salvo no banco de dados!`, 'success');
+        }
+      }
+    }
+  },
+
+  async handleSaveInvestWithdrawal(e) {
     if (e && e.preventDefault) e.preventDefault();
     const src = document.getElementById('ret_source')?.value || 'bolsa';
     const date = document.getElementById('ret_date')?.value || this.getTodayISO();
     const targetBank = (document.getElementById('ret_target_bank')?.value || '').trim();
     const notes = (document.getElementById('ret_notes')?.value || '').trim();
+    const submitBtn = document.getElementById('btnSubmitRetiradaInvest');
+
+    let toastMsg = '';
 
     if (src === 'bolsa') {
       const sel = document.getElementById('ret_stk_ticker');
@@ -6702,10 +6773,7 @@ const app = {
         notes: notes || (targetBank ? `Venda creditada em ${targetBank}` : 'Venda / Retirada')
       });
 
-      this.showToast(
-        `📉 Venda de ${shares}x ${ticker} (${formatBRL(total)}) registrada!${targetBank ? ` +${formatBRL(total)} em ${targetBank}.` : ''}`,
-        'success'
-      );
+      toastMsg = `📉 Venda de ${shares}x ${ticker} (${formatBRL(total)}) salva!${targetBank ? ` +${formatBRL(total)} em ${targetBank}.` : ''}`;
     } else {
       const boxId = (document.getElementById('ret_box_id')?.value || '').trim();
       const sourceBox = boxId ? (store.data.investments?.nubankBoxes || []).find(b => b.id === boxId) : null;
@@ -6732,15 +6800,42 @@ const app = {
         notes: notes || (targetBank ? `Resgate creditado em ${targetBank}` : 'Retirada / Resgate')
       });
 
-      this.showToast(
-        `💸 Retirada de ${formatBRL(amount)} em "${name}" registrada!${targetBank ? ` +${formatBRL(amount)} em ${targetBank}.` : ''}`,
-        'success'
-      );
+      toastMsg = `💸 Retirada de ${formatBRL(amount)} em "${name}" descontada!${targetBank ? ` +${formatBRL(amount)} em ${targetBank}.` : ''}`;
+    }
+
+    // Atualiza tela imediatamente
+    this.renderInvestimentos();
+    this.renderResumo();
+
+    // Garante sincronização imediata com o Supabase antes de fechar o modal (evita perda ao dar F5)
+    if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '☁️ Salvando no banco...';
+      }
+      try {
+        if (store._syncTimeout) clearTimeout(store._syncTimeout);
+        this.setCloudSyncing(true);
+        const syncRes = await supabaseService.syncToCloud(true);
+        this.setCloudSyncing(false, syncRes.success, syncRes.timestamp);
+        if (syncRes && syncRes.success) {
+          this.showToast(`${toastMsg} (Salvo na nuvem ☁️)`, 'success');
+        } else {
+          this.showToast(`${toastMsg} (Salvo localmente; erro na nuvem: ${syncRes?.error || 'tente sincronizar'})`, 'warning');
+        }
+      } catch (err) {
+        this.showToast(`${toastMsg} (Salvo localmente)`, 'warning');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '💸 Confirmar Retirada';
+        }
+      }
+    } else {
+      this.showToast(toastMsg, 'success');
     }
 
     this.closeModal('modalRetiradaInvestimento');
-    this.renderInvestimentos();
-    this.renderResumo();
   },
 
   prepareModalNovoRendimentoBolsa(editId = null) {
