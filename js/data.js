@@ -10,18 +10,18 @@ const SESSION_KEY = 'sf_raphael_nilsen_session';
 // Estrutura inicial padrão de alta fidelidade
 function createEmptyMonths() {
   return {
-    1: { name: 'Janeiro', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    2: { name: 'Fevereiro', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    3: { name: 'Março', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    4: { name: 'Abril', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    5: { name: 'Maio', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    6: { name: 'Junho', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    7: { name: 'Julho', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    8: { name: 'Agosto', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    9: { name: 'Setembro', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    10: { name: 'Outubro', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    11: { name: 'Novembro', revenues: [], fixedExpenses: [], variableExpenses: [] },
-    12: { name: 'Dezembro', revenues: [], fixedExpenses: [], variableExpenses: [] }
+    1: { name: 'Janeiro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    2: { name: 'Fevereiro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    3: { name: 'Março', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    4: { name: 'Abril', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    5: { name: 'Maio', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    6: { name: 'Junho', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    7: { name: 'Julho', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    8: { name: 'Agosto', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    9: { name: 'Setembro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    10: { name: 'Outubro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    11: { name: 'Novembro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] },
+    12: { name: 'Dezembro', revenues: [], fixedExpenses: [], variableExpenses: [], transfers: [] }
   };
 }
 
@@ -1009,6 +1009,58 @@ class DataStore {
       account.balance = Number(newBalance) || 0;
       this.save();
     }
+  }
+
+  // Transferência entre contas bancárias (neutra no saldo líquido do mês)
+  addBankTransfer(monthNum, transfer) {
+    const m = this.data.months && this.data.months[monthNum];
+    if (!m) return null;
+    if (!Array.isArray(m.transfers)) m.transfers = [];
+
+    const fromAcc = (this.data.accounts || []).find(a => a.id === transfer.fromBankId);
+    const toAcc = (this.data.accounts || []).find(a => a.id === transfer.toBankId);
+    const amount = Math.abs(this._parseNum(transfer.amount));
+    if (!fromAcc || !toAcc || fromAcc.id === toAcc.id || amount <= 0) return null;
+
+    fromAcc.balance = Number(((Number(fromAcc.balance) || 0) - amount).toFixed(2));
+    toAcc.balance = Number(((Number(toAcc.balance) || 0) + amount).toFixed(2));
+
+    const entry = {
+      id: 'trf_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      fromBankId: fromAcc.id,
+      fromBankName: fromAcc.name,
+      toBankId: toAcc.id,
+      toBankName: toAcc.name,
+      amount: Number(amount.toFixed(2)),
+      date: transfer.date || new Date().toISOString().split('T')[0],
+      notes: String(transfer.notes || '').trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    m.transfers.push(entry);
+    this.save();
+    return entry;
+  }
+
+  deleteBankTransfer(monthNum, transferId) {
+    const m = this.data.months && this.data.months[monthNum];
+    if (!m || !Array.isArray(m.transfers)) return null;
+    const idx = m.transfers.findIndex(t => t.id === transferId);
+    if (idx === -1) return null;
+    const [removed] = m.transfers.splice(idx, 1);
+
+    const amt = Math.abs(Number(removed.amount) || 0);
+    if (amt > 0) {
+      const fromAcc = (this.data.accounts || []).find(a => a.id === removed.fromBankId)
+        || (this.data.accounts || []).find(a => a.name === removed.fromBankName);
+      const toAcc = (this.data.accounts || []).find(a => a.id === removed.toBankId)
+        || (this.data.accounts || []).find(a => a.name === removed.toBankName);
+      if (fromAcc) fromAcc.balance = Number(((Number(fromAcc.balance) || 0) + amt).toFixed(2));
+      if (toAcc) toAcc.balance = Number(((Number(toAcc.balance) || 0) - amt).toFixed(2));
+    }
+
+    this.save();
+    return removed;
   }
 
   // Recalcula saldos bancários consolidados com base em todos os lançamentos pagos/realizados

@@ -2135,9 +2135,219 @@ const app = {
           </div>
         </div>
       `;
+    } else if (this.activeSubtabMes === 'transferencias') {
+      const transfers = Array.isArray(m.transfers) ? [...m.transfers].sort((a, b) => (b.date || '').localeCompare(a.date || '')) : [];
+      const totalTransferred = transfers.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+      container.innerHTML = `
+        <div class="card-header" style="flex-wrap:wrap; gap:0.75rem;">
+          <div class="card-title-group">
+            <div class="card-icon" style="background:rgba(56, 189, 248, 0.16); color:#38bdf8;">⇄</div>
+            <div>
+              <h3 class="card-title">Transferências entre Bancos — ${m.name}</h3>
+              <span class="card-subtitle">Movimentações entre suas contas bancárias (não altera receitas nem despesas do mês)</span>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+            <span style="font-size:0.85rem; color:#94a3b8;">Total transferido no mês: <strong style="color:#38bdf8;">${formatBRL(totalTransferred)}</strong></span>
+            <button type="button" class="btn-header primary" style="background:linear-gradient(135deg, #0ea5e9, #2563eb); border:none;" onclick="app.openModalTransferenciaBancos()">
+              ⇄ + Nova Transferência
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Banco de Origem (Saiu)</th>
+                <th style="width:40px; text-align:center;">→</th>
+                <th>Banco de Destino (Entrou)</th>
+                <th>Valor</th>
+                <th>Observação</th>
+                <th style="width:110px; text-align:center;">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${transfers.length === 0 ? `
+                <tr>
+                  <td colspan="7" style="text-align:center; color:var(--text-muted); padding:2rem;">
+                    Nenhuma transferência entre bancos registrada em ${m.name}. Clique em <strong>"⇄ + Nova Transferência"</strong> para registrar.
+                  </td>
+                </tr>
+              ` : transfers.map(t => `
+                <tr>
+                  <td>${formatDateBR(t.date)}</td>
+                  <td><strong style="color:#fca5a5;">${escapeHtml(t.fromBankName || '-')}</strong></td>
+                  <td style="text-align:center; color:#38bdf8; font-weight:800;">→</td>
+                  <td><strong style="color:#34d399;">${escapeHtml(t.toBankName || '-')}</strong></td>
+                  <td style="font-weight:800; color:#38bdf8;">${formatBRL(t.amount)}</td>
+                  <td style="font-size:0.85rem; color:var(--text-secondary);">${escapeHtml(t.notes || '-')}</td>
+                  <td style="text-align:center;">
+                    <button type="button" class="btn-header" style="padding:0.25rem 0.55rem; font-size:0.74rem; background:rgba(239,68,68,0.14); border-color:rgba(239,68,68,0.35); color:#fca5a5;" title="Excluir e estornar saldos dos bancos" onclick="app.deleteBankTransfer('${t.id}')">
+                      ↩️ Estornar
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
     }
     } catch (err) {
       console.error('[renderActiveMonthSubtab] Erro ao renderizar sub-aba:', err);
+    }
+  },
+
+  openModalTransferenciaBancos() {
+    const form = document.getElementById('formTransferenciaBancos');
+    if (form) form.reset();
+
+    const accounts = store.data.accounts || [];
+    const opts = accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (Saldo: ${formatBRL(a.balance)})</option>`).join('');
+
+    const fromSel = document.getElementById('trf_from_bank');
+    const toSel = document.getElementById('trf_to_bank');
+    if (fromSel) fromSel.innerHTML = opts;
+    if (toSel) {
+      toSel.innerHTML = opts;
+      if (accounts.length > 1) toSel.selectedIndex = 1;
+    }
+
+    const dateEl = document.getElementById('trf_date');
+    if (dateEl) {
+      const today = new Date();
+      const y = store.activeYear || today.getFullYear();
+      const m = this.activeMonth || (today.getMonth() + 1);
+      if (y === today.getFullYear() && m === (today.getMonth() + 1)) {
+        dateEl.value = this.getTodayISO();
+      } else {
+        dateEl.value = `${y}-${String(m).padStart(2, '0')}-01`;
+      }
+    }
+
+    this.updateTransferenciaPreview();
+    this.openModal('modalTransferenciaBancos');
+    setTimeout(() => document.getElementById('trf_amount')?.focus(), 120);
+  },
+
+  updateTransferenciaPreview() {
+    const prev = document.getElementById('trf_preview');
+    if (!prev) return;
+    const fromId = document.getElementById('trf_from_bank')?.value || '';
+    const toId = document.getElementById('trf_to_bank')?.value || '';
+    const amount = Math.abs(parseMoney(document.getElementById('trf_amount')?.value || ''));
+
+    const accounts = store.data.accounts || [];
+    const fromAcc = accounts.find(a => a.id === fromId);
+    const toAcc = accounts.find(a => a.id === toId);
+
+    if (!fromAcc || !toAcc) {
+      prev.innerHTML = 'Selecione os bancos de origem e destino.';
+      return;
+    }
+    if (fromAcc.id === toAcc.id) {
+      prev.innerHTML = `<span style="color:#fbbf24;">⚠️ Escolha dois bancos diferentes para fazer a transferência.</span>`;
+      return;
+    }
+
+    const newFrom = Number(((Number(fromAcc.balance) || 0) - amount).toFixed(2));
+    const newTo = Number(((Number(toAcc.balance) || 0) + amount).toFixed(2));
+    const warn = newFrom < 0
+      ? `<div style="color:#fbbf24; font-size:0.76rem; margin-top:0.35rem;">⚠️ Atenção: o saldo de ${escapeHtml(fromAcc.name)} ficará negativo (${formatBRL(newFrom)}).</div>`
+      : '';
+
+    prev.innerHTML = `
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem;">
+        <div>
+          <div style="font-size:0.72rem; color:#fca5a5; font-weight:700; text-transform:uppercase;">Sai de: ${escapeHtml(fromAcc.name)}</div>
+          <div>${formatBRL(fromAcc.balance)} → <strong style="color:${newFrom < 0 ? '#f87171' : '#fff'};">${formatBRL(newFrom)}</strong></div>
+        </div>
+        <div>
+          <div style="font-size:0.72rem; color:#34d399; font-weight:700; text-transform:uppercase;">Entra em: ${escapeHtml(toAcc.name)}</div>
+          <div>${formatBRL(toAcc.balance)} → <strong style="color:#34d399;">${formatBRL(newTo)}</strong></div>
+        </div>
+      </div>
+      ${warn}
+    `;
+  },
+
+  async handleSaveTransferenciaBancos(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const fromBankId = document.getElementById('trf_from_bank')?.value || '';
+    const toBankId = document.getElementById('trf_to_bank')?.value || '';
+    const amount = Math.abs(parseMoney(document.getElementById('trf_amount')?.value || ''));
+    const date = document.getElementById('trf_date')?.value || this.getTodayISO();
+    const notes = (document.getElementById('trf_notes')?.value || '').trim();
+    const submitBtn = document.getElementById('btnSubmitTransferencia');
+
+    if (!fromBankId || !toBankId || fromBankId === toBankId) {
+      this.showToast('Selecione dois bancos diferentes para transferir.', 'warning');
+      return;
+    }
+    if (amount <= 0) {
+      this.showToast('Informe um valor válido maior que zero.', 'warning');
+      return;
+    }
+
+    const entry = store.addBankTransfer(this.activeMonth, { fromBankId, toBankId, amount, date, notes });
+    if (!entry) {
+      this.showToast('Não foi possível registrar a transferência.', 'warning');
+      return;
+    }
+
+    this.renderResumo();
+    this.renderMeses();
+    if (this.activeSubtabMes === 'transferencias') {
+      this.renderActiveMonthSubtab();
+    }
+
+    const msg = `⇄ Transferência de ${formatBRL(amount)} (${entry.fromBankName} → ${entry.toBankName}) registrada!`;
+    if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '☁️ Salvando...';
+      }
+      try {
+        if (store._syncTimeout) clearTimeout(store._syncTimeout);
+        this.setCloudSyncing(true);
+        const syncRes = await supabaseService.syncToCloud(true);
+        this.setCloudSyncing(false, syncRes.success, syncRes.timestamp);
+        if (syncRes && syncRes.success) {
+          this.showToast(`${msg} (Salvo na nuvem ☁️)`, 'success');
+        } else {
+          this.showToast(`${msg} (Salvo localmente)`, 'warning');
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '⇄ Confirmar Transferência';
+        }
+      }
+    } else {
+      this.showToast(msg, 'success');
+    }
+
+    this.closeModal('modalTransferenciaBancos');
+  },
+
+  async deleteBankTransfer(transferId) {
+    if (!confirm('Deseja estornar e excluir esta transferência? O valor será devolvido ao banco de origem e descontado do banco de destino.')) return;
+    const removed = store.deleteBankTransfer(this.activeMonth, transferId);
+    if (!removed) return;
+    this.renderResumo();
+    this.renderMeses();
+    this.renderActiveMonthSubtab();
+    this.showToast(`↩️ Transferência de ${formatBRL(removed.amount)} estornada!`, 'info');
+    if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+      if (store._syncTimeout) clearTimeout(store._syncTimeout);
+      const syncRes = await supabaseService.syncToCloud(true);
+      if (syncRes && syncRes.success) {
+        this.setCloudSyncing(false, true, syncRes.timestamp);
+        this.showToast('✅ Estorno salvo no banco de dados!', 'success');
+      }
     }
   },
 
@@ -5490,6 +5700,100 @@ const app = {
     const elSplitPatrimonio = document.getElementById('nubankSplitTotalPatrimonio');
     if (elSplitPatrimonio) elSplitPatrimonio.textContent = `Patrimônio Nu: ${formatBRL(totalBoxes + totalNubankEarnings)}`;
 
+    // Painel de Caixinhas Separadas (1 Card por Caixinha / Local)
+    const boxesGrid = document.getElementById('nubankBoxesCardsGrid');
+    const boxFilterChip = document.getElementById('nubankSelectedBoxFilterChip');
+    if (boxesGrid) {
+      const groupedMap = {};
+      sortedBoxes.forEach(b => {
+        const cat = getBoxCategory(b);
+        const nm = String(b.name || (cat === 'Dinheiro Separado' ? 'Dinheiro Separado' : 'Caixinha Nubank')).trim();
+        const key = `${cat}||${nm}`;
+        if (!groupedMap[key]) {
+          groupedMap[key] = { key, name: nm, category: cat, total: 0, count: 0, activeItems: [] };
+        }
+        const amt = Number(b.amount) || 0;
+        groupedMap[key].total = Number((groupedMap[key].total + amt).toFixed(2));
+        groupedMap[key].count += 1;
+        if (amt > 0 && b.operation !== 'Retirada') {
+          groupedMap[key].activeItems.push(b);
+        }
+      });
+      const groupedList = Object.values(groupedMap).sort((a, b) => b.total - a.total);
+      const selectedBoxKey = this.activeNubankBoxFilter || '';
+
+      if (boxFilterChip) {
+        if (selectedBoxKey && groupedMap[selectedBoxKey]) {
+          boxFilterChip.style.display = 'inline-flex';
+          boxFilterChip.innerHTML = `
+            <button type="button" onclick="app.filterNubankByBoxName('')" style="background:rgba(168,85,247,0.22); border:1px solid rgba(168,85,247,0.5); color:#e9d5ff; border-radius:999px; padding:0.2rem 0.65rem; font-size:0.74rem; font-weight:700; cursor:pointer;">
+              🔍 Filtrando: ${escapeHtml(groupedMap[selectedBoxKey].name)} ✕
+            </button>
+          `;
+        } else {
+          if (selectedBoxKey && !groupedMap[selectedBoxKey]) this.activeNubankBoxFilter = '';
+          boxFilterChip.style.display = 'none';
+          boxFilterChip.innerHTML = '';
+        }
+      }
+
+      const safeJs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const cardsHtml = groupedList.map(g => {
+        const isSep = g.category === 'Dinheiro Separado';
+        const isSel = selectedBoxKey === g.key;
+        const pct = totalBoxes > 0 ? ((g.total / totalBoxes) * 100) : 0;
+        const accent = isSep ? '#38bdf8' : '#c084fc';
+        const borderCol = isSel
+          ? accent
+          : (isSep ? 'rgba(56, 189, 248, 0.3)' : 'rgba(168, 85, 247, 0.3)');
+        const bgCol = isSel
+          ? (isSep ? 'rgba(14, 165, 233, 0.2)' : 'rgba(139, 92, 246, 0.22)')
+          : 'rgba(15, 23, 42, 0.72)';
+        const jsName = safeJs(g.name);
+        const jsCat = safeJs(g.category);
+        const jsKey = safeJs(g.key);
+
+        return `
+          <div style="background:${bgCol}; border:1.5px solid ${borderCol}; border-radius:12px; padding:0.85rem 0.95rem; display:flex; flex-direction:column; justify-content:space-between; gap:0.5rem; transition:all 0.15s;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.4rem;">
+              <span style="font-size:0.68rem; font-weight:700; color:${accent}; background:${isSep ? 'rgba(56,189,248,0.14)' : 'rgba(168,85,247,0.16)'}; padding:0.12rem 0.45rem; border-radius:999px;">
+                ${isSep ? '💵 Separado' : '📦 Caixinha'}
+              </span>
+              <span style="font-size:0.7rem; color:#94a3b8;">${pct.toFixed(1)}%</span>
+            </div>
+            <div>
+              <div style="font-size:0.95rem; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</div>
+              <div style="font-size:1.3rem; font-weight:800; color:${g.total > 0 ? accent : '#94a3b8'}; margin-top:0.2rem;">${formatBRL(g.total)}</div>
+              <div style="font-size:0.7rem; color:#94a3b8;">${g.count} ${g.count === 1 ? 'lançamento' : 'lançamentos'}</div>
+            </div>
+            <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.15rem;">
+              <button type="button" onclick="app.openModalNovaCaixinhaNubank('${jsCat}', null, '${jsName}')" style="flex:1; min-width:74px; padding:0.3rem 0.45rem; border-radius:7px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.14); color:#6ee7b7; font-size:0.72rem; font-weight:700; cursor:pointer;" title="Adicionar valor nesta caixinha">
+                + Depositar
+              </button>
+              ${g.total > 0 ? `
+                <button type="button" onclick="app.openModalRetiradaNubankByName('${jsName}', '${jsCat}')" style="flex:1; min-width:68px; padding:0.3rem 0.45rem; border-radius:7px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.14); color:#fca5a5; font-size:0.72rem; font-weight:700; cursor:pointer;" title="Retirar valor desta caixinha">
+                  💸 Retirar
+                </button>
+              ` : ''}
+              <button type="button" onclick="app.filterNubankByBoxName('${isSel ? '' : jsKey}')" style="padding:0.3rem 0.5rem; border-radius:7px; border:1px solid rgba(148,163,184,0.3); background:${isSel ? 'rgba(168,85,247,0.35)' : 'rgba(30,41,59,0.8)'}; color:${isSel ? '#fff' : '#cbd5e1'}; font-size:0.72rem; font-weight:700; cursor:pointer;" title="${isSel ? 'Mostrar todas' : 'Filtrar tabela por esta caixinha'}">
+                ${isSel ? '✓' : '🔍'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const addNewCard = `
+        <button type="button" onclick="app.openModalNovaCaixinhaNubank('Caixinha')" style="background:rgba(139, 92, 246, 0.06); border:1.5px dashed rgba(168, 85, 247, 0.45); border-radius:12px; padding:1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.4rem; cursor:pointer; color:#d8b4fe; min-height:132px; transition:all 0.15s;">
+          <span style="font-size:1.5rem;">➕</span>
+          <span style="font-size:0.85rem; font-weight:800;">Nova Caixinha Separada</span>
+          <span style="font-size:0.72rem; color:#94a3b8; text-align:center;">Crie uma caixinha com nome e valor próprios</span>
+        </button>
+      `;
+
+      boxesGrid.innerHTML = cardsHtml + addNewCard;
+    }
+
     // Badges de Contagem nas Abas
     const badgeCons = document.getElementById('countStockConsolidatedBadge');
     if (badgeCons) badgeCons.textContent = consolidatedList.length;
@@ -5671,9 +5975,12 @@ const app = {
     // 3. Tabela Nubank (Todos, Só Caixinhas ou Dinheiro Separado conforme sub-aba ativa)
     const tbodyBoxes = document.getElementById('nubankBoxesTableBody');
     const tfootBoxes = document.getElementById('nubankBoxesTableFoot');
-    const boxesForSubtab = this.activeNubankSubtab === 'caixinhas'
+    const baseBoxesForSubtab = this.activeNubankSubtab === 'caixinhas'
       ? sortedCaixinhasOnly
       : (this.activeNubankSubtab === 'separado' ? sortedSeparadoOnly : sortedBoxes);
+    const boxesForSubtab = this.activeNubankBoxFilter
+      ? baseBoxesForSubtab.filter(b => `${getBoxCategory(b)}||${String(b.name || '').trim()}` === this.activeNubankBoxFilter)
+      : baseBoxesForSubtab;
     const totalBoxesForSubtab = boxesForSubtab.reduce((a, b) => a + (Number(b.amount) || 0), 0);
 
     if (tbodyBoxes) {
@@ -6342,7 +6649,37 @@ const app = {
     }
   },
 
-  openModalNovaCaixinhaNubank(defaultCategory = 'Caixinha', editId = null) {
+  filterNubankByBoxName(boxKey) {
+    this.activeNubankBoxFilter = boxKey || '';
+    if (this.activeNubankSubtab === 'earnings') {
+      this.activeNubankSubtab = 'boxes';
+    }
+    this.renderInvestimentos();
+  },
+
+  openModalRetiradaNubankByName(boxName, category = 'Caixinha') {
+    const boxes = store.data.investments?.nubankBoxes || [];
+    const matching = boxes.filter(b => {
+      const cat = b.category || (String(b.name || '').toLowerCase().includes('separado') ? 'Dinheiro Separado' : 'Caixinha');
+      return String(b.name || '').trim() === String(boxName || '').trim()
+        && cat === category
+        && (Number(b.amount) || 0) > 0
+        && b.operation !== 'Retirada';
+    });
+    if (matching.length === 1) {
+      this.openModalRetiradaNubankItem(matching[0].id);
+      return;
+    }
+    if (matching.length > 1) {
+      // Escolhe o lançamento mais recente com saldo daquela caixinha (ou abre direto nele)
+      matching.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      this.openModalRetiradaNubankItem(matching[0].id);
+      return;
+    }
+    this.openModalRetiradaInvestimento('nubank');
+  },
+
+  openModalNovaCaixinhaNubank(defaultCategory = 'Caixinha', editId = null, presetName = '') {
     const form = document.getElementById('formNovaCaixinhaNubank');
     if (form) form.reset();
 
@@ -6352,6 +6689,20 @@ const app = {
     const convGroup = document.getElementById('boxConvertTypeGroup');
     const convSel = document.getElementById('box_record_dest');
     const todayStr = this.getTodayISO();
+
+    // Popula chips dinâmicos com as caixinhas existentes do usuário + sugestões úteis
+    const chipsEl = document.getElementById('boxQuickNameChips');
+    if (chipsEl) {
+      const existingNames = [...new Set((store.data.investments?.nubankBoxes || [])
+        .filter(b => b.operation !== 'Retirada' && b.name)
+        .map(b => String(b.name).trim()))];
+      const defaults = ['Reserva de Emergência', 'Viagem', 'Apartamento', 'Impostos / IPVA'];
+      const chipNames = [...new Set([...existingNames, ...defaults])].slice(0, 7);
+      chipsEl.innerHTML = chipNames.map(nm => {
+        const safeJs = nm.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<button type="button" class="btn-chip" onclick="document.getElementById('box_name').value='${safeJs}'">${escapeHtml(nm)}</button>`;
+      }).join('');
+    }
 
     if (editId) {
       const item = (store.data.investments.nubankBoxes || []).find(b => b.id === editId);
@@ -6375,6 +6726,11 @@ const app = {
       if (dateInp) dateInp.value = todayStr;
       const cat = defaultCategory || (this.activeNubankSubtab === 'separado' ? 'Dinheiro Separado' : 'Caixinha');
       this.selectNubankModalCategory(cat);
+      if (presetName) {
+        const nameInp = document.getElementById('box_name');
+        if (nameInp) nameInp.value = presetName;
+        if (titleEl) titleEl.textContent = `➕ Depositar em: ${presetName}`;
+      }
     }
 
     const modal = document.getElementById('modalNovaCaixinhaNubank');
@@ -6382,9 +6738,13 @@ const app = {
       modal.classList.add('active');
       document.body.classList.add('modal-open');
     }
+    setTimeout(() => {
+      const targetFocus = presetName ? document.getElementById('box_val') : document.getElementById('box_name');
+      if (targetFocus) targetFocus.focus();
+    }, 120);
   },
 
-  handleSaveCaixinhaNubank(e) {
+  async handleSaveCaixinhaNubank(e) {
     if (e && e.preventDefault) e.preventDefault();
     const editId = document.getElementById('box_edit_id')?.value || '';
     const dest = document.getElementById('box_record_dest')?.value || 'BOX';
@@ -6399,24 +6759,39 @@ const app = {
       return;
     }
 
+    let msg = '';
     if (editId) {
       if (dest === 'EARNING') {
         store.deleteNubankBox(editId);
         store.addNubankEarning({ boxName: name, category, date, amount, notes: notes || 'Movido para Rendimento Nubank' });
-        this.showToast(`🔄 Lançamento "${name}" (${formatBRL(amount)}) movido para Rendimentos do Nubank!`, 'success');
+        msg = `🔄 Lançamento "${name}" (${formatBRL(amount)}) movido para Rendimentos do Nubank!`;
       } else {
         store.updateNubankBox(editId, { name, category, date, amount, notes });
-        this.showToast(`✅ ${category} "${name}" atualizado (${formatBRL(amount)})!`, 'success');
+        msg = `✅ ${category} "${name}" atualizado (${formatBRL(amount)})!`;
       }
     } else {
       store.addNubankBox({ name, category, date, amount, notes, status: 'Ativo' });
-      this.showToast(`💜 ${category} "${name}" (${formatBRL(amount)}) cadastrado com sucesso!`, 'success');
+      msg = `💜 ${category} "${name}" (${formatBRL(amount)}) salvo!`;
     }
 
     this.closeModal('modalNovaCaixinhaNubank');
     document.getElementById('formNovaCaixinhaNubank')?.reset();
     this.renderInvestimentos();
     this.renderResumo();
+
+    if (typeof supabaseService !== 'undefined' && supabaseService.isConfigured()) {
+      if (store._syncTimeout) clearTimeout(store._syncTimeout);
+      this.setCloudSyncing(true);
+      const syncRes = await supabaseService.syncToCloud(true);
+      this.setCloudSyncing(false, syncRes.success, syncRes.timestamp);
+      if (syncRes && syncRes.success) {
+        this.showToast(`${msg} (Salvo na nuvem ☁️)`, 'success');
+      } else {
+        this.showToast(`${msg} (Salvo localmente)`, 'warning');
+      }
+    } else {
+      this.showToast(msg, 'success');
+    }
   },
 
   // --- RETIRADA / VENDA DE INVESTIMENTOS (BOLSA OU NUBANK) ---
